@@ -67,7 +67,7 @@ fun DepositRefundDialog(
                     value = amountText,
                     onValueChange = { amountText = it; errorMsg = null },
                     label = { Text("实际退回金额（元）") },
-                    prefix = { Text("¥ ", fontWeight = FontWeight.Bold, color = p.paidGreen) },
+                    prefix = { Text("¥ ", fontWeight = FontWeight.Bold, color = p.green) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth()
@@ -94,7 +94,7 @@ fun DepositRefundDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (errorMsg != null) {
-                    Text(errorMsg!!, color = p.overrunRed, style = MaterialTheme.typography.bodySmall)
+                    Text(errorMsg!!, color = p.red, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -108,7 +108,7 @@ fun DepositRefundDialog(
                 onConfirmRefund(fen, refundedAt, selectedMethod, deposit.payer, note.trim())
                 onDismiss()
             }) {
-                Text("确认已退并冲减", color = p.paidGreen, fontWeight = FontWeight.Bold)
+                Text("确认已退并冲减", color = p.green, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

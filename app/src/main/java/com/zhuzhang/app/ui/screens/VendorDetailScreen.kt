@@ -74,8 +74,10 @@ import com.zhuzhang.app.data.local.VendorEntity
 import com.zhuzhang.app.domain.DateFormatters
 import com.zhuzhang.app.domain.MoneyFormat
 import com.zhuzhang.app.domain.VendorSummary
+import com.zhuzhang.app.ui.components.BentoTopBar
 import com.zhuzhang.app.ui.components.HeroDarkCard
 import com.zhuzhang.app.ui.components.ProjectProgressCard
+import com.zhuzhang.app.ui.components.RoundIconButton
 import com.zhuzhang.app.ui.components.SectionHeader
 import com.zhuzhang.app.ui.components.StatusPill
 import com.zhuzhang.app.ui.components.SurfaceCard
@@ -106,13 +108,13 @@ fun VendorSummaryCard(
                     modifier = Modifier
                         .size(38.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (p.isDark) p.terracottaSoft else p.iconBoxBg),
+                        .background(if (p.isDark) p.accentSoft else p.iconBoxBg),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Storefront,
                         contentDescription = null,
-                        tint = if (p.isDark) p.terracotta else p.iconBoxFg,
+                        tint = if (p.isDark) p.accent else p.iconBoxFg,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -130,8 +132,8 @@ fun VendorSummaryCard(
                         if (summary.loosePaymentsCount > 0) {
                             StatusPill(
                                 text = "${summary.loosePaymentsCount} 笔零星",
-                                bg = p.terracottaSoft,
-                                fg = p.terracotta
+                                bg = p.accentSoft,
+                                fg = p.accent
                             )
                         }
                         if (summary.projects.isNotEmpty()) {
@@ -191,7 +193,7 @@ fun VendorSummaryCard(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(p.terracottaSoft)
+                            .background(p.accentSoft)
                             .clickable {
                                 runCatching {
                                     context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${summary.phone}")))
@@ -201,8 +203,8 @@ fun VendorSummaryCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Icon(Icons.Rounded.Call, contentDescription = "拨打", tint = p.terracotta, modifier = Modifier.size(12.dp))
-                        Text("拨打", style = MaterialTheme.typography.labelSmall, color = p.terracotta)
+                        Icon(Icons.Rounded.Call, contentDescription = "拨打", tint = p.accent, modifier = Modifier.size(12.dp))
+                        Text("拨打", style = MaterialTheme.typography.labelSmall, color = p.accent)
                     }
                 }
             }
@@ -259,34 +261,25 @@ fun VendorDetailScreen(
             .background(p.canvas)
     ) {
         // Top AppBar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = p.textPrimary)
-                }
-                Text(
-                    text = summary.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = p.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        BentoTopBar(
+            title = summary.name,
+            subtitle = "同店商家 · ${summary.payments.size} 笔消费",
+            onBack = onBack,
+            actions = {
+                RoundIconButton(
+                    icon = Icons.Rounded.Edit,
+                    contentDescription = "编辑店铺",
+                    onClick = { onEditVendor(summary) },
+                    tint = p.textSecondary
+                )
+                RoundIconButton(
+                    icon = Icons.Rounded.DeleteOutline,
+                    contentDescription = "解散分组",
+                    onClick = { showDissolveDialog = true },
+                    tint = p.red
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { onEditVendor(summary) }) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "编辑店铺", tint = p.textSecondary)
-                }
-                IconButton(onClick = { showDissolveDialog = true }) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "解散分组", tint = p.overrunRed)
-                }
-            }
-        }
+        )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -315,13 +308,13 @@ fun VendorDetailScreen(
                             Text(
                                 text = "${summary.payments.size} 笔",
                                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                color = p.paidGreen
+                                color = p.green
                             )
                             if (summary.remainingDueFen > 0L) {
                                 Text(
                                     text = "待付 ${MoneyFormat.formatYuan(summary.remainingDueFen)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = p.dueOrange
+                                    color = p.orange
                                 )
                             }
                         }
@@ -337,7 +330,7 @@ fun VendorDetailScreen(
                         if (summary.projects.isNotEmpty()) {
                             StatusPill(
                                 text = "关联项目 ${summary.projects.size} 个",
-                                bg = p.terracotta.copy(alpha = 0.30f),
+                                bg = p.accent.copy(alpha = 0.30f),
                                 fg = p.heroText
                             )
                         }
@@ -363,7 +356,7 @@ fun VendorDetailScreen(
                                 }
                                 if (summary.address.isNotBlank()) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = p.terracotta, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = p.accent, modifier = Modifier.size(14.dp))
                                         Text(summary.address, style = MaterialTheme.typography.bodySmall, color = p.textSecondary)
                                     }
                                 }
@@ -375,7 +368,7 @@ fun VendorDetailScreen(
                                 Row(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(p.terracottaSoft)
+                                        .background(p.accentSoft)
                                         .clickable {
                                             runCatching {
                                                 context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${summary.phone}")))
@@ -385,8 +378,8 @@ fun VendorDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Call, contentDescription = "拨打", tint = p.terracotta, modifier = Modifier.size(15.dp))
-                                    Text("拨打", style = MaterialTheme.typography.labelMedium, color = p.terracotta)
+                                    Icon(Icons.Rounded.Call, contentDescription = "拨打", tint = p.accent, modifier = Modifier.size(15.dp))
+                                    Text("拨打", style = MaterialTheme.typography.labelMedium, color = p.accent)
                                 }
                             }
                         }
@@ -402,7 +395,7 @@ fun VendorDetailScreen(
                 ) {
                     Button(
                         onClick = { onAddLoosePaymentForVendor(summary.name) },
-                        colors = ButtonDefaults.buttonColors(containerColor = p.terracotta, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = Color.White),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
@@ -482,9 +475,9 @@ fun VendorDetailScreen(
                                     if (payType == PaymentType.LOOSE) {
                                         StatusPill("零星", p.chipBg, p.chipFg)
                                     } else if (payType == PaymentType.REFUND) {
-                                        StatusPill("退款", p.paidGreenSoft, p.paidGreen)
+                                        StatusPill("退款", p.greenSoft, p.green)
                                     } else if (payType == PaymentType.ADDON) {
-                                        StatusPill("增项", p.dueOrangeSoft, p.dueOrange)
+                                        StatusPill("增项", p.orangeSoft, p.orange)
                                     }
                                     if (attCount > 0) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -520,7 +513,7 @@ fun VendorDetailScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFeatureSettings = "tnum"
                                     ),
-                                    color = if (payType == PaymentType.REFUND) p.paidGreen else p.textPrimary
+                                    color = if (payType == PaymentType.REFUND) p.green else p.textPrimary
                                 )
                                 if (canUnlinkDirect) {
                                     IconButton(
@@ -591,7 +584,7 @@ fun VendorDetailScreen(
                         showPullDialog = false
                     }
                 ) {
-                    Text("归入本店 (${selectedIds.size})", color = p.terracotta, fontWeight = FontWeight.Bold)
+                    Text("归入本店 (${selectedIds.size})", color = p.accent, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -610,7 +603,7 @@ fun VendorDetailScreen(
                     showDissolveDialog = false
                     onDissolveVendor()
                 }) {
-                    Text("确认解散", color = p.overrunRed, fontWeight = FontWeight.Bold)
+                    Text("确认解散", color = p.red, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -684,23 +677,11 @@ fun VendorEditorScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(p.navBg)
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { attemptBack() }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = p.textPrimary)
-                }
-                Text(
-                    text = if (currentOriginalName == null) "新建商家 / 店铺分组" else "编辑商家信息",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = p.textPrimary
-                )
-            }
-            HorizontalDivider(color = p.border)
+            BentoTopBar(
+                title = if (currentOriginalName == null) "新建商家 / 店铺" else "编辑商家信息",
+                subtitle = "同一家店的消费自动归组",
+                onBack = { attemptBack() }
+            )
 
             Column(
                 modifier = Modifier
@@ -763,7 +744,7 @@ fun VendorEditorScreen(
                             shape = RoundedCornerShape(12.dp)
                         )
                         if (errorMsg != null) {
-                            Text(errorMsg!!, color = p.overrunRed, style = MaterialTheme.typography.bodySmall)
+                            Text(errorMsg!!, color = p.red, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
@@ -782,18 +763,18 @@ fun VendorEditorScreen(
                 OutlinedButton(
                     enabled = !isSaving,
                     onClick = { submit(andReturn = false) },
-                    border = BorderStroke(1.dp, p.terracotta),
+                    border = BorderStroke(1.dp, p.accent),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(0.42f)
                         .height(48.dp)
                 ) {
-                    Text("保存", color = p.terracotta, fontWeight = FontWeight.Bold)
+                    Text("保存", color = p.accent, fontWeight = FontWeight.Bold)
                 }
                 Button(
                     enabled = !isSaving,
                     onClick = { submit(andReturn = true) },
-                    colors = ButtonDefaults.buttonColors(containerColor = p.terracotta, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = Color.White),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(0.58f)
@@ -815,7 +796,7 @@ fun VendorEditorScreen(
                     showDiscardConfirm = false
                     onBack(currentOriginalName)
                 }) {
-                    Text("不保存返回", color = p.overrunRed, fontWeight = FontWeight.Bold)
+                    Text("不保存返回", color = p.red, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -868,7 +849,7 @@ fun BatchAssignVendorDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (createNew == isNew) p.terracotta else Color.Transparent)
+                                .background(if (createNew == isNew) p.accent else Color.Transparent)
                                 .clickable { createNew = isNew }
                                 .padding(vertical = 7.dp),
                             contentAlignment = Alignment.Center
@@ -941,7 +922,7 @@ fun BatchAssignVendorDialog(
                 }
 
                 if (errorMsg != null) {
-                    Text(errorMsg!!, color = p.overrunRed, style = MaterialTheme.typography.bodySmall)
+                    Text(errorMsg!!, color = p.red, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -964,7 +945,7 @@ fun BatchAssignVendorDialog(
                 }
                 onDismiss()
             }) {
-                Text("确认归组", color = p.terracotta, fontWeight = FontWeight.Bold)
+                Text("确认归组", color = p.accent, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

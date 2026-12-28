@@ -67,6 +67,7 @@ import coil.compose.AsyncImage
 import com.zhuzhang.app.data.local.AttachmentEntity
 import com.zhuzhang.app.data.local.AttachmentOwnerType
 import com.zhuzhang.app.data.media.AttachmentManager
+import com.zhuzhang.app.ui.components.BentoTopBar
 import com.zhuzhang.app.ui.components.SurfaceCard
 import com.zhuzhang.app.ui.state.GalleryPhotoItem
 import com.zhuzhang.app.ui.state.MainUiState
@@ -116,22 +117,11 @@ fun AttachmentGalleryScreen(
                 .statusBarsPadding()
         ) {
             // Top bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(p.navBg)
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = p.textPrimary)
-                }
-                Column {
-                    Text("凭证图库", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
-                    Text("共 ${allItems.size} 张 · 合同 / 发票收据 / 待购截图集中管理", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
-                }
-            }
-            HorizontalDivider(color = p.border)
+            BentoTopBar(
+                title = "凭证图库",
+                subtitle = "共 ${allItems.size} 张 · 合同 / 发票收据 / 待购截图集中管理",
+                onBack = onBack
+            )
 
             Column(
                 modifier = Modifier
@@ -203,7 +193,7 @@ fun AttachmentGalleryScreen(
                 if (filtered.isEmpty()) {
                     SurfaceCard(contentPadding = 24) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = p.terracotta)
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = p.accent)
                             Text("还没有相关凭证照片", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
                         }
                         Spacer(Modifier.height(6.dp))
@@ -231,9 +221,9 @@ fun AttachmentGalleryScreen(
                                 AttachmentOwnerType.WISHLIST -> "待购"
                             }
                             val badgeColor = when (item.ownerType) {
-                                AttachmentOwnerType.PROJECT -> p.terracotta
-                                AttachmentOwnerType.PAYMENT -> p.paidGreen
-                                AttachmentOwnerType.WISHLIST -> p.plannedSlate
+                                AttachmentOwnerType.PROJECT -> p.accent
+                                AttachmentOwnerType.PAYMENT -> p.green
+                                AttachmentOwnerType.WISHLIST -> p.indigo
                             }
 
                             Box(

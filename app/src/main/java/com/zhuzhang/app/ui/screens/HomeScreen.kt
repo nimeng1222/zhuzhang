@@ -1,762 +1,1072 @@
 package com.zhuzhang.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.ShoppingBag
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhuzhang.app.data.local.PaymentEntity
 import com.zhuzhang.app.data.local.PaymentPlanEntity
-import com.zhuzhang.app.data.local.PaymentType
-import com.zhuzhang.app.data.local.ThemeMode
-import com.zhuzhang.app.data.local.WishlistItemEntity
-import com.zhuzhang.app.domain.AccountingEngine
 import com.zhuzhang.app.domain.DateFormatters
 import com.zhuzhang.app.domain.MoneyFormat
-import com.zhuzhang.app.ui.components.HeroDarkCard
-import com.zhuzhang.app.ui.components.ProjectProgressCard
-import com.zhuzhang.app.ui.components.SectionHeader
-import com.zhuzhang.app.ui.components.StackedProgressBar
-import com.zhuzhang.app.ui.components.SurfaceCard
+import com.zhuzhang.app.domain.UpcomingPlanItem
+import com.zhuzhang.app.ui.bento.AlertLevel
+import com.zhuzhang.app.ui.bento.BentoFormat
+import com.zhuzhang.app.ui.bento.BentoLogic
+import com.zhuzhang.app.ui.components.BentoBadge
+import com.zhuzhang.app.ui.components.BentoCard
+import com.zhuzhang.app.ui.components.BentoPillButton
+import com.zhuzhang.app.ui.components.BentoSheet
+import com.zhuzhang.app.ui.components.BudgetRings
+import com.zhuzhang.app.ui.components.PillStyle
+import com.zhuzhang.app.ui.components.RoundIconButton
+import com.zhuzhang.app.ui.components.Sparkline
+import com.zhuzhang.app.ui.components.TicketCut
 import com.zhuzhang.app.ui.state.MainUiState
 import com.zhuzhang.app.ui.theme.ZhuZhangTheme
-import java.util.Locale
+
+private val STAGE_NAMES = listOf("开工", "水电", "泥木", "油漆", "安装", "软装")
 
 @Composable
 fun HomeScreen(
     uiState: MainUiState,
     hasUpdateAvailable: Boolean,
+    constructionStage: Int,
     onOpenSettings: () -> Unit,
     onOpenGallery: () -> Unit,
     onOpenShareReport: () -> Unit,
     onToggleThemeQuick: () -> Unit,
     onToggleIncludeWishlist: () -> Unit,
+    onOpenStats: () -> Unit,
+    onOpenBudget: () -> Unit,
+    onOpenLedger: () -> Unit,
+    onOpenProjects: (scrollToWishlist: Boolean) -> Unit,
     onOpenProject: (Long) -> Unit,
-    onGoToProjectsTab: (initialSubTab: Int) -> Unit,
-    onGoToWishlistTab: () -> Unit,
-    onGoToLedgerTab: () -> Unit,
     onAddWishlist: () -> Unit,
     onConfirmPlan: (PaymentPlanEntity) -> Unit,
     onRefundDeposit: (PaymentEntity) -> Unit,
     onEditPayment: (PaymentEntity) -> Unit,
-    onConvertWishlist: (WishlistItemEntity) -> Unit,
     onQuickAddPayment: () -> Unit,
     onLoadDemoData: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = ZhuZhangTheme.palette
     val overview = uiState.overview
+    val now = remember { System.currentTimeMillis() }
+    var showBookMenu by remember { mutableStateOf(false) }
+
+    val overdue = remember(uiState.upcomingPlans, now) {
+        BentoLogic.overduePlans(uiState.upcomingPlans, now)
+    }
+    val overdueIds = remember(overdue) { overdue.map { it.plan.id }.toSet() }
+    val alert = remember(overview, overdue) {
+        BentoLogic.computeHomeAlert(overview, overdue.size, overdue.sumOf { it.plan.amountFen })
+    }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .background(p.canvas),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Top Header
-        item(key = "header") {
+        item(key = "icbar") {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onOpenSettings)
-                        .padding(vertical = 2.dp)
+                        .height(34.dp)
+                        .clip(CircleShape)
+                        .background(p.surface)
+                        .clickable { showBookMenu = true }
+                        .padding(start = 9.dp, end = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = uiState.config.bookName.ifBlank { "新家装修账本" },
-                            style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, fontWeight = FontWeight.ExtraBold),
-                            color = p.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = "编辑账本与预算",
-                            tint = p.textMuted,
-                            modifier = Modifier.size(15.dp)
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Box(Modifier.size(5.dp).clip(RoundedCornerShape(1.5.dp)).background(p.accent))
+                            Box(Modifier.size(5.dp).clip(RoundedCornerShape(1.5.dp)).background(p.orange))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Box(Modifier.size(5.dp).clip(RoundedCornerShape(1.5.dp)).background(p.green))
+                            Box(Modifier.size(5.dp).clip(RoundedCornerShape(1.5.dp)).background(p.indigo))
+                        }
                     }
-                    val usageText = String.format(Locale.US, "%.1f%%", overview.usagePercent)
                     Text(
-                        text = if (overview.includeWishlistInRemaining) {
-                            "已规划占用总预算 $usageText（含待付及待购）"
-                        } else {
-                            "已使用总预算 $usageText（已实付 + 已签待付）"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = p.textMuted
+                        text = uiState.config.bookName.ifBlank { "新家装修账本" },
+                        color = p.textPrimary,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 190.dp)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ExpandMore,
+                        contentDescription = "账本菜单",
+                        tint = p.textSecondary,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-                    IconButton(onClick = onOpenGallery, modifier = Modifier.size(38.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.PhotoLibrary,
-                            contentDescription = "凭证图库",
-                            tint = p.textSecondary,
-                            modifier = Modifier.size(20.dp)
+                Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    RoundIconButton(
+                        icon = Icons.Rounded.BarChart,
+                        contentDescription = "统计图表",
+                        onClick = onOpenStats
+                    )
+                    RoundIconButton(
+                        icon = Icons.Rounded.Notifications,
+                        contentDescription = "预算预警",
+                        onClick = onOpenBudget,
+                        badge = alert != null || hasUpdateAvailable
+                    )
+                }
+            }
+        }
+
+        if (uiState.isCompletelyEmpty) {
+            item(key = "welcome_empty") {
+                BentoCard(contentPadding = PaddingValues(16.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = p.accent)
+                        Text(
+                            text = "欢迎使用「筑账」",
+                            color = p.textPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                    IconButton(onClick = onOpenShareReport, modifier = Modifier.size(38.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = "生成进度长图",
-                            tint = p.terracotta,
-                            modifier = Modifier.size(20.dp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "先记第一笔账，或载入一套示例账本体验（包含窗户定金/中期/尾款、装修公司增项、退瓷砖退款、待购冰箱等），体验完可随时在设置里清空。",
+                        color = p.textSecondary,
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BentoPillButton(
+                            text = "载入示例体验",
+                            onClick = onLoadDemoData,
+                            height = 34.dp,
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-                    IconButton(onClick = onToggleThemeQuick, modifier = Modifier.size(38.dp)) {
-                        val isDarkNow = p.isDark
-                        Icon(
-                            imageVector = if (isDarkNow) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = "切换浅色/暗黑模式",
-                            tint = p.textSecondary,
-                            modifier = Modifier.size(20.dp)
+                        BentoPillButton(
+                            text = "直接记第一笔",
+                            onClick = onQuickAddPayment,
+                            style = PillStyle.Soft,
+                            height = 34.dp,
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-                    Box {
-                        IconButton(onClick = onOpenSettings, modifier = Modifier.size(38.dp)) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = "设置与关于版本",
-                                tint = p.textSecondary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        if (hasUpdateAvailable) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 6.dp, end = 6.dp)
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(p.terracotta)
-                            )
-                        }
                     }
                 }
             }
         }
 
-        // Signature Style D Hero Dark Budget Card
-        item(key = "hero_budget") {
-            HeroDarkCard {
+        if (alert != null) {
+            item(key = "alert_banner") {
+                val isDanger = alert.level == AlertLevel.DANGER
+                val gradient = if (isDanger) {
+                    listOf(p.red, BentoLogic.darken(p.red, 0.18f))
+                } else {
+                    listOf(p.warnStart, p.warnEnd)
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(21.dp))
+                        .background(Brush.horizontalGradient(gradient))
+                        .clickable(onClick = onOpenBudget)
+                        .padding(horizontal = 11.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Column {
-                        Text(
-                            text = if (overview.isOverBudget) "预计已超支" else if (overview.includeWishlistInRemaining) "真正剩余机动预算" else "剩余预算（不含待购）",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (overview.isOverBudget) p.overrunRed else p.heroMuted
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color.White.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = p.warnText,
+                            modifier = Modifier.size(19.dp)
                         )
-                        Spacer(Modifier.height(3.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = alert.title,
+                            color = p.warnText,
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = alert.subtitle,
+                            color = p.warnText.copy(alpha = 0.88f),
+                            fontSize = 10.5.sp,
+                            lineHeight = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "处理",
+                            color = if (isDanger) p.redText else p.orangeText,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+
+        item(key = "bento_main") {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val narrow = maxWidth < 340.dp
+                val ringsCard = @Composable { cardModifier: Modifier ->
+                    BentoCard(
+                        modifier = cardModifier,
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 11.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .clickable(onClick = onOpenBudget)
+                        ) {
+                            BudgetRings(
+                                paidFraction = overview.paidTotalFen.toFloat() / overview.totalBudgetFen.coerceAtLeast(1L).toFloat(),
+                                dueFraction = overview.committedDueFen.toFloat() / overview.totalBudgetFen.coerceAtLeast(1L).toFloat(),
+                                wishFraction = if (overview.includeWishlistInRemaining) {
+                                    overview.wishlistPlannedFen.toFloat() / overview.totalBudgetFen.coerceAtLeast(1L).toFloat()
+                                } else 0f,
+                                centerText = BentoFormat.percent(overview.usagePercent / 100f),
+                                centerCaption = "占用",
+                                modifier = Modifier.size(132.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenBudget),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (overview.isOverBudget) "超支金额" else "机动余额",
+                                color = p.textMuted,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (overview.includeWishlistInRemaining) p.greenSoft else p.chipBg)
+                                    .clickable(onClick = onToggleIncludeWishlist)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = if (overview.includeWishlistInRemaining) "含待购" else "不含待购",
+                                    color = if (overview.includeWishlistInRemaining) p.greenText else p.textSecondary,
+                                    fontSize = 10.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                         Text(
                             text = MoneyFormat.formatYuan(
                                 if (overview.isOverBudget) -overview.effectiveRemainingFen else overview.effectiveRemainingFen
                             ),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = if (overview.isOverBudget) p.overrunRed else p.heroText
+                            color = if (overview.isOverBudget) p.redText else p.textPrimary,
+                            fontSize = 26.sp,
+                            lineHeight = 32.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .clickable(onClick = onOpenBudget)
                         )
-                    }
-
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onOpenSettings)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text("总预算 ✎", style = MaterialTheme.typography.labelSmall, color = p.heroMuted)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = MoneyFormat.formatYuan(overview.totalBudgetFen),
-                            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                            color = p.heroText
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                StackedProgressBar(
-                    paidFraction = overview.paidBarFraction,
-                    dueFraction = overview.dueBarFraction,
-                    planFraction = overview.wishlistBarFraction,
-                    trackColor = p.heroTrack,
-                    heightDp = 10
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                HorizontalDivider(color = p.heroDivider, thickness = 1.dp)
-
-                Spacer(Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    HeroMetricItem(
-                        label = "已实付 ›",
-                        amount = MoneyFormat.formatYuan(overview.paidTotalFen),
-                        dotColor = p.paidGreen,
-                        onClick = onGoToLedgerTab,
-                        modifier = Modifier.weight(1f)
-                    )
-                    HeroMetricItem(
-                        label = "已签待付 ›",
-                        amount = MoneyFormat.formatYuan(overview.committedDueFen),
-                        dotColor = p.dueOrange,
-                        onClick = { onGoToProjectsTab(0) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    HeroMetricItem(
-                        label = "待购预估 ›",
-                        amount = MoneyFormat.formatYuan(overview.wishlistPlannedFen),
-                        dotColor = p.plannedSlate,
-                        onClick = onGoToWishlistTab,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-
-                // Toggle whether wishlist counts toward remaining budget
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "不含待购剩 ${MoneyFormat.formatYuan(overview.remainingWithoutWishlistFen)}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = p.heroMuted
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                if (overview.includeWishlistInRemaining) p.terracotta.copy(alpha = 0.25f)
-                                else Color.White.copy(alpha = 0.08f)
-                            )
-                            .border(
-                                1.dp,
-                                if (overview.includeWishlistInRemaining) p.terracotta else p.heroDivider,
-                                CircleShape
-                            )
-                            .clickable(onClick = onToggleIncludeWishlist)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = if (overview.includeWishlistInRemaining) "已计入待购预估 ✓" else "未计入待购预估",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = p.heroText
-                        )
-                    }
-                }
-            }
-        }
-
-        // First-launch welcome & demo card when completely empty
-        if (uiState.isCompletelyEmpty) {
-            item(key = "welcome_empty") {
-                SurfaceCard(contentPadding = 18) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = p.terracotta)
-                        Text("欢迎使用「筑账」", style = MaterialTheme.typography.titleMedium, color = p.textPrimary)
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "你可以直接点击右下角记第一笔账，或先载入一套真实装修示例账本（包含窗户定金/中期/尾款、装修公司增项、退瓷砖退款、待购冰箱等），体验完随时可一键清空。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = p.textSecondary
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = onLoadDemoData,
-                            colors = ButtonDefaults.buttonColors(containerColor = p.terracotta, contentColor = Color.White),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f)
+                        Spacer(Modifier.height(9.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text("载入示例体验", fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(
-                            onClick = onQuickAddPayment,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, p.border),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("直接记第一笔", color = p.textPrimary)
+                            MetricTile(
+                                label = "已实付",
+                                value = BentoFormat.wan(overview.paidTotalFen),
+                                bg = p.greenSoft,
+                                fg = p.greenText,
+                                onClick = onOpenLedger,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                label = "待付",
+                                value = BentoFormat.wan(overview.committedDueFen),
+                                bg = p.orangeSoft,
+                                fg = p.orangeText,
+                                onClick = { onOpenProjects(false) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                label = "待购",
+                                value = BentoFormat.wan(overview.wishlistPlannedFen),
+                                bg = p.indigoSoft,
+                                fg = p.indigo,
+                                onClick = { onOpenProjects(true) },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
-            }
-        }
 
-        // Pending Deposits Reminder Section (Never forget to get property/vendor deposits back!)
-        if (uiState.pendingDeposits.isNotEmpty()) {
-            item(key = "sec_deposits") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Icon(Icons.Rounded.Savings, contentDescription = null, tint = p.dueOrange, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = "待退押金提醒（${uiState.pendingDeposits.size} 笔）",
-                            style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-                            color = p.textPrimary
-                        )
-                    }
-                    Text(
-                        text = "共 ${MoneyFormat.formatYuan(uiState.pendingDepositsTotalFen)}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = p.dueOrange
-                    )
-                }
-            }
-            items(uiState.pendingDeposits, key = { "dep_${it.id}" }) { dep ->
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = p.dueCardBg,
-                    border = BorderStroke(1.dp, p.dueOrange.copy(alpha = 0.55f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onEditPayment(dep) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = dep.stageLabel.ifBlank { "待退押金" },
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = p.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = listOf(
-                                    DateFormatters.formatDate(dep.paidAt),
-                                    dep.vendorName.takeIf { it.isNotBlank() },
-                                    dep.note.takeIf { it.isNotBlank() }
-                                ).filterNotNull().joinToString(" · "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = p.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = MoneyFormat.formatYuan(dep.amountFen),
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = p.dueOrange
-                            )
-                            Box(
+                if (narrow) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ringsCard(Modifier.fillMaxWidth())
+                        Row(
+                            modifier = Modifier.height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            DepositTile(
+                                uiState = uiState,
+                                now = now,
+                                onRefund = onRefundDeposit,
+                                onOpen = onEditPayment,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(p.paidGreen)
-                                    .clickable { onRefundDeposit(dep) }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = "确认已退",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                            WishTile(
+                                uiState = uiState,
+                                onOpen = { onOpenProjects(true) },
+                                onAdd = onAddWishlist,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ringsCard(Modifier.weight(7f))
+                        Column(
+                            modifier = Modifier
+                                .weight(5f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (uiState.pendingDeposits.isNotEmpty()) {
+                                DepositTile(
+                                    uiState = uiState,
+                                    now = now,
+                                    onRefund = onRefundDeposit,
+                                    onOpen = onEditPayment,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
+                            WishTile(
+                                uiState = uiState,
+                                onOpen = { onOpenProjects(true) },
+                                onAdd = onAddWishlist,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Upcoming Pending Payment Plans (actionable!)
-        if (uiState.upcomingPlans.isNotEmpty()) {
-            item(key = "sec_upcoming") {
-                SectionHeader(
-                    title = "近期待付计划（${uiState.upcomingPlans.size} 笔）",
-                    actionText = "看全部项目 ›",
-                    onActionClick = { onGoToProjectsTab(0) }
-                )
-            }
-            items(uiState.upcomingPlans.take(3), key = { "plan_${it.plan.id}" }) { upcoming ->
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = p.dueCardBg,
-                    border = BorderStroke(1.dp, p.dueOrange.copy(alpha = 0.55f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenProject(upcoming.project.id) }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${upcoming.project.name} · ${upcoming.plan.title}",
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = p.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            val sub = buildString {
-                                if (upcoming.plan.dueDate != null) {
-                                    append("预计 ${DateFormatters.formatMonthDay(upcoming.plan.dueDate)}")
-                                }
-                                if (upcoming.plan.triggerCondition.isNotBlank()) {
-                                    if (isNotEmpty()) append(" · ")
-                                    append(upcoming.plan.triggerCondition)
-                                }
-                                if (isEmpty()) append("待付计划节点")
-                            }
-                            Text(
-                                text = sub,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = p.textMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Spacer(Modifier.width(10.dp))
-
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = MoneyFormat.formatYuan(upcoming.plan.amountFen),
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = p.dueOrange
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(p.terracotta)
-                                    .clickable { onConfirmPlan(upcoming.plan) }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
+        item(key = "tickets") {
+            val tickets = uiState.upcomingPlans.take(2)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (tickets.isEmpty()) {
+                    BentoCard(onClick = { onOpenProjects(false) }) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "确认已付",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
+                                    text = "暂无待付节点",
+                                    color = p.textPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "在项目里排好「中期款 / 尾款」，这里会提前提醒",
+                                    color = p.textMuted,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
                                 )
                             }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.textMuted)
                         }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        tickets.forEachIndexed { idx, item ->
+                            PlanTicketCard(
+                                item = item,
+                                accent = if (idx == 0) p.orange else p.accent,
+                                isOverdue = overdueIds.contains(item.plan.id),
+                                onOpen = { onOpenProject(item.project.id) },
+                                onConfirm = { onConfirmPlan(item.plan) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
+                        if (tickets.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                    if (uiState.upcomingPlans.size > 2) {
+                        Text(
+                            text = "还有 ${uiState.upcomingPlans.size - 2} 笔待付节点 ›",
+                            color = p.accent,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .clip(CircleShape)
+                                .clickable { onOpenProjects(false) }
+                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
                     }
                 }
             }
         }
 
-        // Active Projects
-        if (uiState.activeProjects.isNotEmpty()) {
-            item(key = "sec_projects") {
-                SectionHeader(
-                    title = "进行中项目（${uiState.activeProjects.size} 项）",
-                    actionText = "全部项目 ›",
-                    onActionClick = { onGoToProjectsTab(0) }
-                )
+        item(key = "trend") {
+            val monthly = uiState.stats.byMonth
+            val latest = monthly.lastOrNull()
+            val prev = if (monthly.size >= 2) monthly[monthly.size - 2] else null
+            val rangeText = if (monthly.size >= 2) {
+                "${monthly.first().yearMonth.monthValue}–${latest!!.yearMonth.monthValue}月"
+            } else {
+                "近月"
             }
-            items(uiState.activeProjects.take(4), key = { "proj_${it.project.id}" }) { summary ->
-                ProjectProgressCard(
-                    summary = summary,
-                    onClick = { onOpenProject(summary.project.id) }
-                )
+            val headline = latest?.let {
+                "${it.yearMonth.monthValue}月净实付 ${MoneyFormat.formatYuan(it.paidNetFen)}"
+            } ?: "还没有实付记录"
+            val deltaText = when {
+                latest == null -> "记一笔后这里会出现趋势"
+                prev == null -> "共 ${latest.paymentCount} 笔实付"
+                latest.paidNetFen < prev.paidNetFen ->
+                    "比 ${prev.yearMonth.monthValue} 月少花 ${MoneyFormat.formatYuan(prev.paidNetFen - latest.paidNetFen)}"
+                latest.paidNetFen > prev.paidNetFen ->
+                    "比 ${prev.yearMonth.monthValue} 月多花 ${MoneyFormat.formatYuan(latest.paidNetFen - prev.paidNetFen)}"
+                else -> "与 ${prev.yearMonth.monthValue} 月持平"
             }
-        }
+            val deltaColor = when {
+                prev == null || latest == null -> p.heroMuted
+                latest.paidNetFen <= prev.paidNetFen -> p.green
+                else -> p.orange
+            }
+            val sparkValues = monthly.takeLast(6).map { it.paidNetFen }
 
-        // Always-visible Dedicated Pre-purchase Wishlist Section
-        item(key = "sec_wishlist_home") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .height(88.dp)
+                    .clip(RoundedCornerShape(25.dp))
+                    .background(Brush.horizontalGradient(listOf(p.heroStart, p.heroEnd)))
+                    .clickable(onClick = onOpenStats)
+                    .padding(horizontal = 15.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "预估待购清单（${uiState.plannedWishlistItems.size} 项）",
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-                    color = p.textPrimary
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(p.terracottaSoft)
-                            .clickable(onClick = onAddWishlist)
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = null, tint = p.terracotta, modifier = Modifier.size(13.dp))
-                        Text("添待购", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = p.terracotta)
-                    }
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "全部 ›",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = p.terracotta,
+                        text = "净支出趋势 · $rangeText",
+                        color = p.heroMuted,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = headline,
+                        color = p.heroText,
+                        fontSize = 17.sp,
+                        lineHeight = 23.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = deltaText,
+                        color = deltaColor,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (sparkValues.isNotEmpty()) {
+                    Sparkline(
+                        values = sparkValues,
+                        lineColor = p.sky,
+                        highlightIndex = sparkValues.lastIndex,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onGoToWishlistTab)
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .width(132.dp)
+                            .height(56.dp)
                     )
                 }
             }
         }
 
-        item(key = "wishlist_home_card") {
-            if (uiState.plannedWishlistItems.isEmpty()) {
-                SurfaceCard(onClick = onAddWishlist, contentPadding = 14) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(p.plannedSlateSoft),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Rounded.ShoppingBag, contentDescription = null, tint = p.plannedSlate, modifier = Modifier.size(19.dp))
-                            }
-                            Column {
-                                Text("提前记下还没买的大件预估价", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = p.textPrimary)
-                                Text("如家电、沙发、全屋定制，占住预算防超支，买了直接一键转记账", style = MaterialTheme.typography.bodySmall, color = p.textMuted)
-                            }
-                        }
-                    }
+        item(key = "track") {
+            val stage = constructionStage.coerceIn(0, STAGE_NAMES.lastIndex)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(19.dp))
+                    .background(p.surface)
+                    .clickable { onOpenProjects(false) }
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BentoBadge(
+                        text = "${STAGE_NAMES[stage]}阶段",
+                        bg = p.accentSoft,
+                        fg = p.accent
+                    )
+                    Text(
+                        text = "${uiState.activeProjects.size} 个进行中项目 · 第 ${stage + 1} / ${STAGE_NAMES.size} 阶段",
+                        color = p.textPrimary,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-            } else {
-                SurfaceCard(contentPadding = 0) {
-                    val wishPreview = uiState.plannedWishlistItems.take(3)
-                    wishPreview.forEachIndexed { idx, wish ->
-                        Row(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    STAGE_NAMES.forEachIndexed { idx, _ ->
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onConvertWishlist(wish) }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = wish.name,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = p.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${uiState.categoryById(wish.categoryId)?.name ?: "未分类"}${if (wish.note.isNotBlank()) " · ${wish.note}" else ""}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = p.textMuted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "估 ${MoneyFormat.formatYuan(wish.estimatedAmountFen)}",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontFeatureSettings = "tnum"
-                                    ),
-                                    color = p.plannedSlate
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(p.terracottaSoft)
-                                        .clickable { onConvertWishlist(wish) }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text("转购买", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = p.terracotta)
-                                }
-                            }
-                        }
-                        if (idx < wishPreview.lastIndex) HorizontalDivider(color = p.border)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (idx <= stage) p.accent else p.trackMuted)
+                        )
                     }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = p.textMuted,
+                        modifier = Modifier
+                            .padding(start = 3.dp)
+                            .size(16.dp)
+                    )
                 }
             }
         }
+    }
 
-        // Recent Loose Expenses
-        if (uiState.loosePayments.isNotEmpty()) {
-            item(key = "sec_misc") {
-                SectionHeader(
-                    title = "最近零星单笔",
-                    actionText = "全部明细 ›",
-                    onActionClick = onGoToLedgerTab
+    if (showBookMenu) {
+        BentoSheet(onDismiss = { showBookMenu = false }) {
+            Text(
+                text = uiState.config.bookName.ifBlank { "新家装修账本" },
+                color = p.textPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "总预算 ${MoneyFormat.formatYuan(overview.totalBudgetFen)} · ${uiState.payments.size} 笔流水 · ${uiState.projectSummaries.size} 个项目",
+                color = p.textMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+            )
+            MenuRow(
+                icon = Icons.Rounded.Settings,
+                title = "账本与预算设置",
+                subtitle = "账本名、总预算、大类、付款方式与付款人",
+                onClick = { showBookMenu = false; onOpenSettings() }
+            )
+            HorizontalDivider(color = p.border)
+            MenuRow(
+                icon = Icons.Rounded.PhotoLibrary,
+                title = "凭证图库",
+                subtitle = "共 ${uiState.galleryItems.size} 张合同 / 发票 / 截图",
+                onClick = { showBookMenu = false; onOpenGallery() }
+            )
+            HorizontalDivider(color = p.border)
+            MenuRow(
+                icon = Icons.Rounded.Share,
+                title = "进度长图",
+                subtitle = "离线生成高清长图，发给家人",
+                onClick = { showBookMenu = false; onOpenShareReport() }
+            )
+            HorizontalDivider(color = p.border)
+            MenuRow(
+                icon = if (p.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                title = if (p.isDark) "切换到浅色外观" else "切换到深色外观",
+                subtitle = "当前：${if (p.isDark) "深色" else "浅色"}",
+                onClick = { onToggleThemeQuick() }
+            )
+            if (hasUpdateAvailable) {
+                HorizontalDivider(color = p.border)
+                MenuRow(
+                    icon = Icons.Rounded.SystemUpdate,
+                    title = "有新版本可用",
+                    subtitle = "前往设置里查看并更新",
+                    onClick = { showBookMenu = false; onOpenSettings() }
                 )
-            }
-            item(key = "misc_card") {
-                SurfaceCard(contentPadding = 0) {
-                    val loosePreview = uiState.loosePayments.take(3)
-                    loosePreview.forEachIndexed { idx, pay ->
-                        val signed = AccountingEngine.signedPaymentFen(pay)
-                        val isRefund = pay.paymentTypeEnum() == PaymentType.REFUND
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onEditPayment(pay) }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = pay.stageLabel.ifBlank { "零星支出" },
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = p.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = buildString {
-                                        append("零星单笔 · ${DateFormatters.formatMonthDay(pay.paidAt)}")
-                                        if (pay.vendorName.isNotBlank()) append(" · ${pay.vendorName}")
-                                        else if (pay.paymentMethod.isNotBlank()) append(" · ${pay.paymentMethod}")
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = p.textMuted
-                                )
-                            }
-                            Text(
-                                text = if (isRefund) "+${MoneyFormat.formatYuan(pay.amountFen)}" else MoneyFormat.formatYuan(signed),
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFeatureSettings = "tnum"
-                                ),
-                                color = if (isRefund) p.paidGreen else p.textPrimary
-                            )
-                        }
-                        if (idx < loosePreview.lastIndex) HorizontalDivider(color = p.border)
-                    }
-                }
             }
         }
     }
 }
 
 @Composable
-private fun HeroMetricItem(
+private fun MenuRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val p = ZhuZhangTheme.palette
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(11.dp))
+                .background(p.accentSoft),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = p.accent, modifier = Modifier.size(19.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, color = p.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = subtitle, color = p.textMuted, fontSize = 11.5.sp, lineHeight = 16.sp)
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = p.textMuted, modifier = Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun MetricTile(
     label: String,
-    amount: String,
-    dotColor: Color,
+    value: String,
+    bg: Color,
+    fg: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val p = ZhuZhangTheme.palette
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(11.dp))
+            .background(bg)
             .clickable(onClick = onClick)
-            .padding(vertical = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+            .padding(vertical = 6.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 9.5.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+        Text(
+            text = value,
+            color = ZhuZhangTheme.palette.textPrimary,
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp,
+            fontWeight = FontWeight.ExtraBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun DepositTile(
+    uiState: MainUiState,
+    now: Long,
+    onRefund: (PaymentEntity) -> Unit,
+    onOpen: (PaymentEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = ZhuZhangTheme.palette
+    val deposits = uiState.pendingDeposits
+    val oldest = deposits.minByOrNull { it.paidAt } ?: return
+    val days = ((now - oldest.paidAt) / 86_400_000L).coerceAtLeast(0L)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(p.depositTileStart, p.depositTileEnd)))
+            .clickable { onOpen(oldest) }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
                 modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color.White.copy(alpha = 0.6f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    tint = p.depositTileSub,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            BentoBadge(
+                text = if (deposits.size > 1) "${deposits.size} 笔 · 已押 $days 天" else "已押 $days 天",
+                bg = Color.White.copy(alpha = 0.6f),
+                fg = p.depositTileSub
             )
-            Text(label, style = MaterialTheme.typography.labelSmall, color = p.heroMuted)
         }
-        Text(
-            text = amount,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontFeatureSettings = "tnum"
-            ),
-            color = p.heroText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = MoneyFormat.formatYuan(uiState.pendingDepositsTotalFen),
+                    color = p.depositTileText,
+                    fontSize = 21.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "待退押金",
+                    color = p.depositTileSub,
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable { onRefund(oldest) }
+                    .padding(horizontal = 9.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "退回",
+                    color = p.orangeText,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WishTile(
+    uiState: MainUiState,
+    onOpen: () -> Unit,
+    onAdd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = ZhuZhangTheme.palette
+    val count = uiState.plannedWishlistItems.size
+    val total = uiState.overview.wishlistPlannedFen
+    val hasItems = count > 0
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                if (hasItems) Brush.linearGradient(listOf(p.wishTileStart, p.wishTileEnd))
+                else Brush.linearGradient(listOf(p.surface, p.surface))
+            )
+            .then(if (hasItems) Modifier else Modifier.border(1.dp, p.border, RoundedCornerShape(22.dp)))
+            .clickable { if (hasItems) onOpen() else onAdd() }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (hasItems) Color.White.copy(alpha = 0.55f) else p.indigoSoft),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ShoppingBag,
+                    contentDescription = null,
+                    tint = if (hasItems) p.wishTileSub else p.indigo,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            if (hasItems) {
+                BentoBadge(
+                    text = "$count 件待购",
+                    bg = Color.White.copy(alpha = 0.55f),
+                    fg = p.wishTileSub
+                )
+            }
+        }
+        Column {
+            if (hasItems) {
+                Text(
+                    text = BentoFormat.wan(total),
+                    color = p.wishTileText,
+                    fontSize = 21.sp,
+                    lineHeight = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "查看待购",
+                        color = p.wishTileSub,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = p.wishTileSub,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            } else {
+                Text(
+                    text = "还没有待购",
+                    color = p.textPrimary,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "先记下大件预估价，占住预算 ›",
+                    color = p.textMuted,
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanTicketCard(
+    item: UpcomingPlanItem,
+    accent: Color,
+    isOverdue: Boolean,
+    onOpen: () -> Unit,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val p = ZhuZhangTheme.palette
+    val plan = item.plan
+    val isFinal = plan.title.contains("尾款") || plan.title.contains("竣工")
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .background(p.surface)
+            .clickable(onClick = onOpen)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(5.dp)
+                .background(accent)
         )
+        Column(modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 9.dp, bottom = 11.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BentoBadge(
+                    text = when {
+                        isOverdue -> "已过期"
+                        isFinal -> "计划尾款"
+                        else -> "待付节点"
+                    },
+                    bg = when {
+                        isOverdue -> p.redSoft
+                        isFinal -> p.accentSoft
+                        else -> p.orangeSoft
+                    },
+                    fg = when {
+                        isOverdue -> p.redText
+                        isFinal -> p.accent
+                        else -> p.orangeText
+                    }
+                )
+                Text(
+                    text = plan.dueDate?.let { DateFormatters.formatMonthDay(it) } ?: "待定",
+                    color = if (isOverdue) p.redText else p.textMuted,
+                    fontSize = 10.5.sp,
+                    lineHeight = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = plan.title,
+                color = p.textPrimary,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 7.dp)
+            )
+            Text(
+                text = MoneyFormat.formatYuan(plan.amountFen),
+                color = p.textPrimary,
+                fontSize = 22.sp,
+                lineHeight = 27.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            TicketCut(notchColor = p.canvas, modifier = Modifier.padding(vertical = 4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = item.project.vendorName.ifBlank { item.project.name },
+                    color = p.textMuted,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                BentoPillButton(
+                    text = "确认已付",
+                    onClick = onConfirm,
+                    height = 24.dp,
+                    fontSize = 10.5.sp
+                )
+            }
+        }
     }
 }

@@ -5,33 +5,38 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.FolderCopy
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.ShoppingBag
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.PieChart
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -46,11 +51,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zhuzhang.app.data.local.AttachmentOwnerType
@@ -67,6 +77,7 @@ import com.zhuzhang.app.ui.components.QuickRecordScreen
 import com.zhuzhang.app.ui.components.RecordScreenRequest
 import com.zhuzhang.app.ui.components.UpdateDialog
 import com.zhuzhang.app.ui.screens.AttachmentGalleryScreen
+import com.zhuzhang.app.ui.screens.BudgetScreen
 import com.zhuzhang.app.ui.screens.HomeScreen
 import com.zhuzhang.app.ui.screens.LedgerScreen
 import com.zhuzhang.app.ui.screens.ProjectDetailScreen
@@ -77,8 +88,8 @@ import com.zhuzhang.app.ui.screens.StatsScreen
 import com.zhuzhang.app.ui.screens.VendorDetailScreen
 import com.zhuzhang.app.ui.screens.VendorEditorScreen
 import com.zhuzhang.app.ui.screens.WishlistEditorScreen
-import com.zhuzhang.app.ui.screens.WishlistScreen
 import com.zhuzhang.app.ui.state.MainViewModel
+import com.zhuzhang.app.ui.state.UiPrefs
 import com.zhuzhang.app.ui.theme.ZhuZhangTheme
 
 class MainActivity : ComponentActivity() {
@@ -95,11 +106,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class MainTab(val label: String, val icon: ImageVector) {
-    HOME("总览", Icons.Rounded.Home),
-    PROJECTS("项目", Icons.Rounded.FolderCopy),
-    WISHLIST("待购", Icons.Rounded.ShoppingBag),
-    LEDGER("明细", Icons.AutoMirrored.Rounded.ReceiptLong),
-    STATS("统计", Icons.Rounded.BarChart)
+    HOME("拼盘", Icons.Rounded.GridView),
+    LEDGER("流水", Icons.AutoMirrored.Rounded.ReceiptLong),
+    BUDGET("预算", Icons.Rounded.PieChart),
+    PROJECTS("项目", Icons.Rounded.FolderCopy)
 }
 
 @Composable
@@ -107,7 +117,9 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val density = LocalDensity.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val uiPrefs = remember(context) { UiPrefs(context) }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { msg ->
@@ -116,9 +128,11 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
     }
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
-    var projectsRequestedSubTab by remember { mutableIntStateOf(-1) }
     var openProjectId by rememberSaveable { mutableStateOf<Long?>(null) }
     var openVendorName by rememberSaveable { mutableStateOf<String?>(null) }
+    var showStats by rememberSaveable { mutableStateOf(false) }
+    var projectsScrollToWishlist by remember { mutableStateOf(false) }
+    var constructionStage by remember { mutableIntStateOf(uiPrefs.constructionStage) }
 
     // Full-screen pages layered cleanly (no swipe-to-dismiss sheets!)
     var recordScreenRequest by remember { mutableStateOf<RecordScreenRequest?>(null) }
@@ -143,6 +157,12 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
             showShareReport ||
             showSettings
     val hasDetailOpen = openProjectId != null || openVendorName != null
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val dockVisible = !hasDetailOpen && !hasFullScreenEditorOpen && !showStats && !imeVisible
+
+    BackHandler(enabled = showStats && !hasDetailOpen && !hasFullScreenEditorOpen) {
+        showStats = false
+    }
 
     BackHandler(enabled = hasDetailOpen && !hasFullScreenEditorOpen) {
         if (openProjectId != null) {
@@ -161,252 +181,234 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
                 .fillMaxSize()
                 .background(p.canvas)
         ) {
-            // Layer 0: Main 4-Tab Scaffold + Project Detail Screen
-            Scaffold(
+            // Layer 0: four main destinations
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(p.canvas),
-                containerColor = p.canvas,
-                contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                floatingActionButton = {
-                    if (!hasDetailOpen && !hasFullScreenEditorOpen) {
-                        val isWishlistTab = currentTab == MainTab.WISHLIST
-                        ExtendedFloatingActionButton(
-                            onClick = {
-                                if (isWishlistTab) {
-                                    wishlistEditorTarget = true to null
-                                } else {
-                                    recordScreenRequest = RecordScreenRequest()
-                                }
-                            },
-                            shape = CircleShape,
-                            containerColor = p.terracotta,
-                            contentColor = Color.White,
-                            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                            text = { Text(if (isWishlistTab) "添待购" else "记一笔", fontWeight = FontWeight.Bold) }
-                        )
-                    }
-                },
-                bottomBar = {
-                    if (!hasDetailOpen) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(p.navBg)
-                                .navigationBarsPadding()
-                        ) {
-                            HorizontalDivider(color = p.border, thickness = 1.dp)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceAround,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                MainTab.entries.forEach { tab ->
-                                    val selected = currentTab == tab
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .clickable { currentTab = tab }
-                                            .padding(vertical = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(if (selected) p.terracottaSoft else Color.Transparent)
-                                                .padding(horizontal = 13.dp, vertical = 4.dp),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = tab.icon,
-                                                contentDescription = tab.label,
-                                                tint = if (selected) p.terracotta else p.textMuted,
-                                                modifier = Modifier.size(21.dp)
-                                            )
-                                        }
-                                        Text(
-                                            text = tab.label,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                            ),
-                                            color = if (selected) p.terracotta else p.textMuted
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .padding(bottom = innerPadding.calculateBottomPadding())
-                ) {
-                    val detailId = openProjectId
-                    val activeVendor = openVendorName
-                    if (detailId != null) {
-                        ProjectDetailScreen(
-                            projectId = detailId,
-                            uiState = uiState,
-                            attachmentManager = attachmentManager,
-                            onBack = { openProjectId = null },
-                            onEditProject = {
-                                projectEditorTarget = true to uiState.projectById(detailId)
-                            },
-                            onToggleSettled = { settled -> viewModel.setProjectSettled(detailId, settled) },
-                            onDeleteProject = { deleteChildren ->
-                                viewModel.deleteProject(detailId, deleteChildren) {
-                                    openProjectId = null
-                                }
-                            },
-                            onAddPayment = { type ->
-                                recordScreenRequest = RecordScreenRequest(presetProjectId = detailId, presetType = type)
-                            },
-                            onEditPayment = { pay ->
-                                recordScreenRequest = RecordScreenRequest(editingPayment = pay)
-                            },
-                            onDetachPayment = { payId -> viewModel.detachPaymentFromProject(payId) },
-                            onSavePlan = { plan -> viewModel.savePaymentPlan(plan) },
-                            onDeletePlan = { planId -> viewModel.deletePaymentPlan(planId) },
-                            onConfirmPlan = { plan ->
-                                recordScreenRequest = RecordScreenRequest(
-                                    presetProjectId = plan.projectId,
-                                    fulfillingPlan = plan
-                                )
-                            },
-                            onPullLoosePayments = { ids, asAddon ->
-                                viewModel.assignPaymentsToProject(ids, detailId, asAddon)
-                            },
-                            onAddProjectAttachments = { uris ->
-                                viewModel.addAttachments(AttachmentOwnerType.PROJECT, detailId, uris)
-                            },
-                            onDeleteAttachment = { att -> viewModel.deleteAttachment(att) }
-                        )
-                    } else if (activeVendor != null) {
-                        VendorDetailScreen(
-                            vendorName = activeVendor,
-                            uiState = uiState,
-                            onBack = { openVendorName = null },
-                            onEditVendor = { summary ->
-                                vendorEditorTarget = true to summary
-                            },
-                            onDissolveVendor = {
-                                viewModel.dissolveVendorGroup(activeVendor) {
-                                    openVendorName = null
-                                }
-                            },
-                            onAddLoosePaymentForVendor = { vName ->
-                                recordScreenRequest = RecordScreenRequest(
-                                    presetType = PaymentType.LOOSE,
-                                    presetVendorName = vName
-                                )
-                            },
-                            onPullPaymentsToVendor = { ids ->
-                                viewModel.assignVendorToPayments(ids, activeVendor)
-                            },
-                            onEditPayment = { pay ->
-                                recordScreenRequest = RecordScreenRequest(editingPayment = pay)
-                            },
-                            onClearVendorFromPayment = { payId ->
-                                viewModel.clearVendorFromPayment(payId)
-                            },
-                            onOpenProject = { pid -> openProjectId = pid }
-                        )
-                    } else {
-                        when (currentTab) {
-                            MainTab.HOME -> HomeScreen(
-                                uiState = uiState,
-                                hasUpdateAvailable = updateState.availableRelease != null,
-                                onOpenSettings = { showSettings = true },
-                                onOpenGallery = { showGallery = true },
-                                onOpenShareReport = { showShareReport = true },
-                                onToggleThemeQuick = {
-                                    val next = if (p.isDark) ThemeMode.LIGHT else ThemeMode.DARK
-                                    viewModel.setThemeMode(next)
-                                },
-                                onToggleIncludeWishlist = { viewModel.toggleIncludeWishlist() },
-                                onOpenProject = { openProjectId = it },
-                                onGoToProjectsTab = { sub ->
-                                    projectsRequestedSubTab = sub
-                                    currentTab = MainTab.PROJECTS
-                                },
-                                onGoToWishlistTab = { currentTab = MainTab.WISHLIST },
-                                onGoToLedgerTab = { currentTab = MainTab.LEDGER },
-                                onAddWishlist = { wishlistEditorTarget = true to null },
-                                onConfirmPlan = { plan ->
-                                    recordScreenRequest = RecordScreenRequest(
-                                        presetProjectId = plan.projectId,
-                                        fulfillingPlan = plan
-                                    )
-                                },
-                                onRefundDeposit = { dep -> refundingDeposit = dep },
-                                onEditPayment = { pay ->
-                                    recordScreenRequest = RecordScreenRequest(editingPayment = pay)
-                                },
-                                onConvertWishlist = { wish -> convertingWishlistItem = wish },
-                                onQuickAddPayment = { recordScreenRequest = RecordScreenRequest() },
-                                onLoadDemoData = { viewModel.loadDemoData() }
+                    .statusBarsPadding()
+            ) {
+                when (currentTab) {
+                    MainTab.HOME -> HomeScreen(
+                        uiState = uiState,
+                        hasUpdateAvailable = updateState.availableRelease != null,
+                        constructionStage = constructionStage,
+                        onOpenSettings = { showSettings = true },
+                        onOpenGallery = { showGallery = true },
+                        onOpenShareReport = { showShareReport = true },
+                        onToggleThemeQuick = {
+                            val next = if (p.isDark) ThemeMode.LIGHT else ThemeMode.DARK
+                            viewModel.setThemeMode(next)
+                        },
+                        onToggleIncludeWishlist = { viewModel.toggleIncludeWishlist() },
+                        onOpenStats = { showStats = true },
+                        onOpenBudget = { currentTab = MainTab.BUDGET },
+                        onOpenLedger = { currentTab = MainTab.LEDGER },
+                        onOpenProjects = { scrollToWishlist ->
+                            projectsScrollToWishlist = scrollToWishlist
+                            currentTab = MainTab.PROJECTS
+                        },
+                        onOpenProject = { openProjectId = it },
+                        onAddWishlist = { wishlistEditorTarget = true to null },
+                        onConfirmPlan = { plan ->
+                            recordScreenRequest = RecordScreenRequest(
+                                presetProjectId = plan.projectId,
+                                fulfillingPlan = plan
                             )
+                        },
+                        onRefundDeposit = { dep -> refundingDeposit = dep },
+                        onEditPayment = { pay ->
+                            recordScreenRequest = RecordScreenRequest(editingPayment = pay)
+                        },
+                        onQuickAddPayment = { recordScreenRequest = RecordScreenRequest() },
+                        onLoadDemoData = { viewModel.loadDemoData() }
+                    )
 
-                            MainTab.PROJECTS -> ProjectsScreen(
-                                uiState = uiState,
-                                requestedSubTab = projectsRequestedSubTab,
-                                onConsumeSubTab = { projectsRequestedSubTab = -1 },
-                                onOpenProject = { openProjectId = it },
-                                onCreateProject = { projectEditorTarget = true to null },
-                                onOpenVendor = { openVendorName = it },
-                                onCreateVendor = { vendorEditorTarget = true to null }
-                            )
+                    MainTab.LEDGER -> LedgerScreen(
+                        uiState = uiState,
+                        onEditPayment = { pay ->
+                            recordScreenRequest = RecordScreenRequest(editingPayment = pay)
+                        },
+                        onOpenVendor = { vName -> openVendorName = vName },
+                        onRefundDeposit = { dep -> refundingDeposit = dep },
+                        onMergeToExisting = { ids, projId, asAddon ->
+                            viewModel.assignPaymentsToProject(ids, projId, asAddon)
+                        },
+                        onCreateProjectAndMerge = { proj, ids, asAddon ->
+                            viewModel.createProjectAndAssignPayments(proj, ids, asAddon)
+                        },
+                        onAssignVendorToPayments = { ids, vName, contact, phone, address ->
+                            viewModel.assignVendorToPayments(ids, vName, contact, phone, address)
+                        },
+                        initialStripView = uiPrefs.ledgerStripView,
+                        onViewChanged = { uiPrefs.ledgerStripView = it }
+                    )
 
-                            MainTab.WISHLIST -> WishlistScreen(
-                                uiState = uiState,
-                                onAddWishlist = { wishlistEditorTarget = true to null },
-                                onEditWishlist = { wishlistEditorTarget = true to it },
-                                onConvertWishlist = { convertingWishlistItem = it },
-                                onToggleIncludeWishlist = { viewModel.toggleIncludeWishlist() }
-                            )
+                    MainTab.BUDGET -> BudgetScreen(
+                        uiState = uiState,
+                        onOpenStats = { showStats = true },
+                        onOpenProjects = { currentTab = MainTab.PROJECTS },
+                        onToggleIncludeWishlist = { viewModel.toggleIncludeWishlist() }
+                    )
 
-                            MainTab.LEDGER -> LedgerScreen(
-                                uiState = uiState,
-                                onEditPayment = { pay ->
-                                    recordScreenRequest = RecordScreenRequest(editingPayment = pay)
-                                },
-                                onOpenVendor = { vName -> openVendorName = vName },
-                                onMergeToExisting = { ids, projId, asAddon ->
-                                    viewModel.assignPaymentsToProject(ids, projId, asAddon)
-                                },
-                                onCreateProjectAndMerge = { proj, ids, asAddon ->
-                                    viewModel.createProjectAndAssignPayments(proj, ids, asAddon)
-                                },
-                                onAssignVendorToPayments = { ids, vName, contact, phone, address ->
-                                    viewModel.assignVendorToPayments(ids, vName, contact, phone, address)
-                                }
+                    MainTab.PROJECTS -> ProjectsScreen(
+                        uiState = uiState,
+                        constructionStage = constructionStage,
+                        onStageChange = { stage ->
+                            constructionStage = stage.coerceIn(0, UiPrefs.STAGE_COUNT - 1)
+                            uiPrefs.constructionStage = constructionStage
+                        },
+                        onOpenProject = { openProjectId = it },
+                        onCreateProject = { projectEditorTarget = true to null },
+                        onOpenVendor = { openVendorName = it },
+                        onCreateVendor = { vendorEditorTarget = true to null },
+                        onAddWishlist = { wishlistEditorTarget = true to null },
+                        onEditWishlist = { wishlistEditorTarget = true to it },
+                        onConvertWishlist = { convertingWishlistItem = it },
+                        onConfirmPlan = { plan ->
+                            recordScreenRequest = RecordScreenRequest(
+                                presetProjectId = plan.projectId,
+                                fulfillingPlan = plan
                             )
-
-                            MainTab.STATS -> StatsScreen(
-                                uiState = uiState,
-                                onOpenProject = { openProjectId = it },
-                                onOpenVendor = { openVendorName = it },
-                                onOpenGallery = { showGallery = true },
-                                onOpenShareReport = { showShareReport = true },
-                                onOpenSettings = { showSettings = true },
-                                onExportZip = { uri -> viewModel.exportZipBackup(context, uri) },
-                                onRestoreZip = { uri -> viewModel.restoreZipBackup(context, uri) },
-                                onExportExcel = { uri -> viewModel.exportExcel(context, uri) },
-                                onExportCsv = { uri -> viewModel.exportCsv(context, uri) }
-                            )
-                        }
-                    }
+                        },
+                        onAddPaymentForProject = { pid ->
+                            recordScreenRequest = RecordScreenRequest(presetProjectId = pid)
+                        },
+                        scrollToWishlist = projectsScrollToWishlist,
+                        onConsumeScroll = { projectsScrollToWishlist = false }
+                    )
                 }
             }
 
-            // Layer 1: Full-screen QuickRecordScreen (stays alive when jumping to ProjectEditorScreen!)
+            // Layer 0.5: floating Bento dock with central "+"
+            AnimatedVisibility(
+                visible = dockVisible,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut()
+            ) {
+                BentoDock(
+                    current = currentTab,
+                    onSelect = { currentTab = it },
+                    onAdd = { recordScreenRequest = RecordScreenRequest() }
+                )
+            }
+
+            // Layer 0.8: stats (数据星图) as an overlay page reached from 拼盘 / 预算
+            if (showStats) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(p.canvas)
+                        .statusBarsPadding()
+                ) {
+                    StatsScreen(
+                        uiState = uiState,
+                        onBack = { showStats = false },
+                        onOpenProject = { openProjectId = it },
+                        onOpenVendor = { openVendorName = it },
+                        onOpenLedger = {
+                            showStats = false
+                            currentTab = MainTab.LEDGER
+                        },
+                        onOpenGallery = { showGallery = true },
+                        onOpenShareReport = { showShareReport = true },
+                        onOpenSettings = { showSettings = true },
+                        onExportZip = { uri -> viewModel.exportZipBackup(context, uri) },
+                        onRestoreZip = { uri -> viewModel.restoreZipBackup(context, uri) },
+                        onExportExcel = { uri -> viewModel.exportExcel(context, uri) },
+                        onExportCsv = { uri -> viewModel.exportCsv(context, uri) }
+                    )
+                }
+            }
+
+            // Layer 0.9: Project / Vendor detail screens
+            val detailId = openProjectId
+            val activeVendor = openVendorName
+            if (detailId != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(p.canvas)
+                        .statusBarsPadding()
+                ) {
+                    ProjectDetailScreen(
+                        projectId = detailId,
+                        uiState = uiState,
+                        attachmentManager = attachmentManager,
+                        onBack = { openProjectId = null },
+                        onEditProject = {
+                            projectEditorTarget = true to uiState.projectById(detailId)
+                        },
+                        onToggleSettled = { settled -> viewModel.setProjectSettled(detailId, settled) },
+                        onDeleteProject = { deleteChildren ->
+                            viewModel.deleteProject(detailId, deleteChildren) {
+                                openProjectId = null
+                            }
+                        },
+                        onAddPayment = { type ->
+                            recordScreenRequest = RecordScreenRequest(presetProjectId = detailId, presetType = type)
+                        },
+                        onEditPayment = { pay ->
+                            recordScreenRequest = RecordScreenRequest(editingPayment = pay)
+                        },
+                        onDetachPayment = { payId -> viewModel.detachPaymentFromProject(payId) },
+                        onSavePlan = { plan -> viewModel.savePaymentPlan(plan) },
+                        onDeletePlan = { planId -> viewModel.deletePaymentPlan(planId) },
+                        onConfirmPlan = { plan ->
+                            recordScreenRequest = RecordScreenRequest(
+                                presetProjectId = plan.projectId,
+                                fulfillingPlan = plan
+                            )
+                        },
+                        onPullLoosePayments = { ids, asAddon ->
+                            viewModel.assignPaymentsToProject(ids, detailId, asAddon)
+                        },
+                        onAddProjectAttachments = { uris ->
+                            viewModel.addAttachments(AttachmentOwnerType.PROJECT, detailId, uris)
+                        },
+                        onDeleteAttachment = { att -> viewModel.deleteAttachment(att) }
+                    )
+                }
+            } else if (activeVendor != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(p.canvas)
+                        .statusBarsPadding()
+                ) {
+                    VendorDetailScreen(
+                        vendorName = activeVendor,
+                        uiState = uiState,
+                        onBack = { openVendorName = null },
+                        onEditVendor = { summary ->
+                            vendorEditorTarget = true to summary
+                        },
+                        onDissolveVendor = {
+                            viewModel.dissolveVendorGroup(activeVendor) {
+                                openVendorName = null
+                            }
+                        },
+                        onAddLoosePaymentForVendor = { vName ->
+                            recordScreenRequest = RecordScreenRequest(
+                                presetType = PaymentType.LOOSE,
+                                presetVendorName = vName
+                            )
+                        },
+                        onPullPaymentsToVendor = { ids ->
+                            viewModel.assignVendorToPayments(ids, activeVendor)
+                        },
+                        onEditPayment = { pay ->
+                            recordScreenRequest = RecordScreenRequest(editingPayment = pay)
+                        },
+                        onClearVendorFromPayment = { payId ->
+                            viewModel.clearVendorFromPayment(payId)
+                        },
+                        onOpenProject = { pid -> openProjectId = pid }
+                    )
+                }
+            }
+
+            // Layer 1: QuickRecordScreen drawer (stays alive when jumping to ProjectEditorScreen!)
             recordScreenRequest?.let { req ->
                 QuickRecordScreen(
                     request = req,
@@ -539,7 +541,15 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = if (hasFullScreenEditorOpen) 76.dp else 72.dp, start = 12.dp, end = 12.dp)
+                    .padding(
+                        bottom = when {
+                            hasFullScreenEditorOpen -> 76.dp
+                            dockVisible -> 100.dp
+                            else -> 24.dp
+                        },
+                        start = 12.dp,
+                        end = 12.dp
+                    )
             )
         }
 
@@ -596,5 +606,105 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
                 }
             )
         }
+    }
+}
+
+/** 悬浮导航：拼盘 / 流水 / [+] / 预算 / 项目。 */
+@Composable
+private fun BentoDock(
+    current: MainTab,
+    onSelect: (MainTab) -> Unit,
+    onAdd: () -> Unit
+) {
+    val p = ZhuZhangTheme.palette
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        // 窄屏（< 340dp）收紧图标宽度与中央留白，避免「项目」被裁切
+        val compact = maxWidth < 340.dp
+        val itemWidth = if (compact) 50.dp else 60.dp
+        val centerGap = if (compact) 62.dp else 74.dp
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(68.dp)
+                .shadow(18.dp, CircleShape, ambientColor = p.dockShadow, spotColor = p.dockShadow)
+                .clip(CircleShape)
+                .background(p.dockBg)
+                .padding(horizontal = if (compact) 6.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            DockItem(tab = MainTab.HOME, selected = current == MainTab.HOME, onClick = { onSelect(MainTab.HOME) }, width = itemWidth)
+            DockItem(tab = MainTab.LEDGER, selected = current == MainTab.LEDGER, onClick = { onSelect(MainTab.LEDGER) }, width = itemWidth)
+            Spacer(modifier = Modifier.width(centerGap))
+            DockItem(tab = MainTab.BUDGET, selected = current == MainTab.BUDGET, onClick = { onSelect(MainTab.BUDGET) }, width = itemWidth)
+            DockItem(tab = MainTab.PROJECTS, selected = current == MainTab.PROJECTS, onClick = { onSelect(MainTab.PROJECTS) }, width = itemWidth)
+        }
+
+        // 中央加号：向上浮出约 30dp，外圈留出画布色描边
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 42.dp)
+                .size(74.dp)
+                .clip(CircleShape)
+                .background(p.canvas),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(62.dp)
+                    .shadow(14.dp, CircleShape, ambientColor = p.accent.copy(alpha = 0.38f), spotColor = p.accent.copy(alpha = 0.38f))
+                    .clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF1A8CFF), Color(0xFF007AFF))))
+                    .clickable(onClick = onAdd),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "记一笔",
+                    tint = Color.White,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockItem(
+    tab: MainTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+    width: Dp = 60.dp
+) {
+    val p = ZhuZhangTheme.palette
+    Column(
+        modifier = Modifier
+            .width(width)
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Icon(
+            imageVector = tab.icon,
+            contentDescription = tab.label,
+            tint = if (selected) p.accent else p.textMuted,
+            modifier = Modifier.size(21.dp)
+        )
+        Text(
+            text = tab.label,
+            color = if (selected) p.accent else p.textMuted,
+            fontSize = 10.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
     }
 }

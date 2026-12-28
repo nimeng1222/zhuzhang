@@ -68,8 +68,10 @@ import com.zhuzhang.app.data.media.AttachmentManager
 import com.zhuzhang.app.domain.DateFormatters
 import com.zhuzhang.app.domain.MoneyFormat
 import com.zhuzhang.app.ui.components.AttachmentPickerStrip
+import com.zhuzhang.app.ui.components.BentoTopBar
 import com.zhuzhang.app.ui.components.HeroDarkCard
 import com.zhuzhang.app.ui.components.PaymentPlanDialog
+import com.zhuzhang.app.ui.components.RoundIconButton
 import com.zhuzhang.app.ui.components.SectionHeader
 import com.zhuzhang.app.ui.components.StackedProgressBar
 import com.zhuzhang.app.ui.components.StatusPill
@@ -125,47 +127,38 @@ fun ProjectDetailScreen(
             .background(p.canvas)
     ) {
         // Top AppBar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = p.textPrimary)
-                }
-                Text(
-                    text = proj.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = p.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        BentoTopBar(
+            title = proj.name,
+            subtitle = if (isSettled) "已结清 · 已归档" else (summary.category?.name ?: "项目"),
+            onBack = onBack,
+            actions = {
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (isSettled) p.paidGreenSoft else p.chipBg)
+                        .background(if (isSettled) p.greenSoft else p.surface)
                         .clickable { onToggleSettled(!isSettled) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = if (isSettled) "已结清 ✓" else "标记结清",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (isSettled) p.paidGreen else p.textPrimary
+                        color = if (isSettled) p.greenText else p.textPrimary
                     )
                 }
-                IconButton(onClick = onEditProject) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "编辑项目", tint = p.textSecondary)
-                }
-                IconButton(onClick = { showDeleteDialog = true }) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "删除项目", tint = p.overrunRed)
-                }
+                RoundIconButton(
+                    icon = Icons.Rounded.Edit,
+                    contentDescription = "编辑项目",
+                    onClick = onEditProject,
+                    tint = p.textSecondary
+                )
+                RoundIconButton(
+                    icon = Icons.Rounded.Delete,
+                    contentDescription = "删除项目",
+                    onClick = { showDeleteDialog = true },
+                    tint = p.red
+                )
             }
-        }
+        )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
@@ -194,7 +187,7 @@ fun ProjectDetailScreen(
                                     MoneyFormat.formatYuan(summary.remainingDueFen)
                                 },
                                 style = MaterialTheme.typography.headlineLarge,
-                                color = if (isSettled) p.paidGreen else p.heroText
+                                color = if (isSettled) p.green else p.heroText
                             )
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -202,7 +195,7 @@ fun ProjectDetailScreen(
                             Text(
                                 text = MoneyFormat.formatYuan(summary.totalPaidNetFen),
                                 style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-                                color = p.paidGreen
+                                color = p.green
                             )
                         }
                     }
@@ -246,7 +239,7 @@ fun ProjectDetailScreen(
                             Text(
                                 text = MoneyFormat.formatYuan(summary.addonNetFen),
                                 style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                                color = if (summary.addonNetFen > 0L) p.dueOrange else p.heroText
+                                color = if (summary.addonNetFen > 0L) p.orange else p.heroText
                             )
                         }
                     }
@@ -258,7 +251,7 @@ fun ProjectDetailScreen(
                                 StatusPill(text = cat.name, bg = Color.White.copy(alpha = 0.12f), fg = p.heroText)
                             }
                             summary.tags.forEach { tag ->
-                                StatusPill(text = "#${tag.name}", bg = p.terracotta.copy(alpha = 0.28f), fg = p.heroText)
+                                StatusPill(text = "#${tag.name}", bg = p.accent.copy(alpha = 0.28f), fg = p.heroText)
                             }
                         }
                     }
@@ -292,7 +285,7 @@ fun ProjectDetailScreen(
                                 Row(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(p.terracottaSoft)
+                                        .background(p.accentSoft)
                                         .clickable {
                                             val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${proj.vendorPhone}"))
                                             runCatching { context.startActivity(dialIntent) }
@@ -301,8 +294,8 @@ fun ProjectDetailScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Call, contentDescription = "拨打", tint = p.terracotta, modifier = Modifier.size(15.dp))
-                                    Text("拨打", style = MaterialTheme.typography.labelMedium, color = p.terracotta)
+                                    Icon(Icons.Rounded.Call, contentDescription = "拨打", tint = p.accent, modifier = Modifier.size(15.dp))
+                                    Text("拨打", style = MaterialTheme.typography.labelMedium, color = p.accent)
                                 }
                             }
                         }
@@ -357,8 +350,8 @@ fun ProjectDetailScreen(
                 items(pendingPlans, key = { "pp_${it.id}" }) { plan ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = p.dueCardBg,
-                        border = BorderStroke(1.dp, p.dueOrange.copy(alpha = 0.65f)),
+                        color = p.orangeCardBg,
+                        border = BorderStroke(1.dp, p.orange.copy(alpha = 0.65f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
@@ -393,12 +386,12 @@ fun ProjectDetailScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFeatureSettings = "tnum"
                                     ),
-                                    color = p.dueOrange
+                                    color = p.orange
                                 )
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(p.terracotta)
+                                        .background(p.accent)
                                         .clickable { onConfirmPlan(plan) }
                                         .padding(horizontal = 10.dp, vertical = 5.dp)
                                 ) {
@@ -440,14 +433,14 @@ fun ProjectDetailScreen(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(p.terracottaSoft)
+                                .background(p.accentSoft)
                                 .clickable { onAddPayment(PaymentType.CONTRACT) }
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, tint = p.terracotta, modifier = Modifier.size(14.dp))
-                            Text("记一笔", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = p.terracotta)
+                            Icon(Icons.Rounded.Add, contentDescription = null, tint = p.accent, modifier = Modifier.size(14.dp))
+                            Text("记一笔", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = p.accent)
                         }
                     }
                 }
@@ -480,9 +473,9 @@ fun ProjectDetailScreen(
                                         color = p.textPrimary
                                     )
                                     if (payType == PaymentType.ADDON) {
-                                        StatusPill(text = "增项", bg = p.dueOrangeSoft, fg = p.dueOrange)
+                                        StatusPill(text = "增项", bg = p.orangeSoft, fg = p.orange)
                                     } else if (payType == PaymentType.REFUND) {
-                                        StatusPill(text = "退款", bg = p.paidGreenSoft, fg = p.paidGreen)
+                                        StatusPill(text = "退款", bg = p.greenSoft, fg = p.green)
                                     }
                                     if (attCount > 0) {
                                         Row(
@@ -524,7 +517,7 @@ fun ProjectDetailScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         fontFeatureSettings = "tnum"
                                     ),
-                                    color = if (payType == PaymentType.REFUND) p.paidGreen else p.textPrimary
+                                    color = if (payType == PaymentType.REFUND) p.green else p.textPrimary
                                 )
                                 IconButton(
                                     onClick = { onDetachPayment(pay.id) },
@@ -566,13 +559,13 @@ fun ProjectDetailScreen(
                         showDeleteDialog = false
                         onDeleteProject(false)
                     }) {
-                        Text("仅删项目（付款保留为零星）", color = p.terracotta, fontWeight = FontWeight.Bold)
+                        Text("仅删项目（付款保留为零星）", color = p.accent, fontWeight = FontWeight.Bold)
                     }
                     TextButton(onClick = {
                         showDeleteDialog = false
                         onDeleteProject(true)
                     }) {
-                        Text("连同全部付款一起删除", color = p.overrunRed)
+                        Text("连同全部付款一起删除", color = p.red)
                     }
                 }
             },
@@ -637,7 +630,7 @@ fun ProjectDetailScreen(
                         showPullLooseDialog = false
                     }
                 ) {
-                    Text("确认归入 (${selectedIds.size})", color = p.terracotta, fontWeight = FontWeight.Bold)
+                    Text("确认归入 (${selectedIds.size})", color = p.accent, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

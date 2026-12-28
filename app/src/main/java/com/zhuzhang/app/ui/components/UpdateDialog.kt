@@ -81,7 +81,7 @@ fun UpdateDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     StatusPill(text = "当前 v${updateState.currentVersion}", bg = p.chipBg, fg = p.chipFg)
                     Text("→", color = p.textMuted, style = MaterialTheme.typography.labelSmall)
-                    StatusPill(text = "最新 ${release.tagName}", bg = p.terracottaSoft, fg = p.terracotta)
+                    StatusPill(text = "最新 ${release.tagName}", bg = p.accentSoft, fg = p.accent)
                     if (release.apkSizeBytes > 0L) {
                         StatusPill(text = AppUpdater.formatFileSize(release.apkSizeBytes), bg = p.chipBg, fg = p.textMuted)
                     }
@@ -126,7 +126,7 @@ fun UpdateDialog(
                         if (frac != null) {
                             LinearProgressIndicator(
                                 progress = { frac },
-                                color = p.terracotta,
+                                color = p.accent,
                                 trackColor = p.trackMuted,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -135,7 +135,7 @@ fun UpdateDialog(
                             )
                         } else {
                             LinearProgressIndicator(
-                                color = p.terracotta,
+                                color = p.accent,
                                 trackColor = p.trackMuted,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -158,7 +158,7 @@ fun UpdateDialog(
                     Text(
                         text = "安装包已就绪，点击下方「立即安装」即可无损覆盖升级（保留全部本地账单）。",
                         style = MaterialTheme.typography.bodySmall,
-                        color = p.paidGreen
+                        color = p.green
                     )
                 }
 
@@ -167,17 +167,17 @@ fun UpdateDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(p.dueOrangeSoft)
+                            .background(p.orangeSoft)
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = "首次在应用内更新需授权「允许安装未知应用」，开启后返回再点「立即安装」即可。",
                             style = MaterialTheme.typography.bodySmall,
-                            color = p.dueOrange
+                            color = p.orange
                         )
                         TextButton(onClick = { AppUpdater.openUnknownSourcesSettings(context) }) {
-                            Text("前往开启安装权限 ›", color = p.terracotta, fontWeight = FontWeight.Bold)
+                            Text("前往开启安装权限 ›", color = p.accent, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -186,7 +186,7 @@ fun UpdateDialog(
                     Text(
                         text = updateState.errorMessage,
                         style = MaterialTheme.typography.bodySmall,
-                        color = p.overrunRed
+                        color = p.red
                     )
                 }
             }
@@ -195,17 +195,17 @@ fun UpdateDialog(
             when {
                 updateState.isDownloading -> {
                     TextButton(onClick = onCancelDownload) {
-                        Text("取消下载", color = p.overrunRed, fontWeight = FontWeight.Bold)
+                        Text("取消下载", color = p.red, fontWeight = FontWeight.Bold)
                     }
                 }
                 updateState.downloadedApkFile != null -> {
                     TextButton(onClick = { triggerInstall() }) {
-                        Text("立即安装", color = p.terracotta, fontWeight = FontWeight.Bold)
+                        Text("立即安装", color = p.accent, fontWeight = FontWeight.Bold)
                     }
                 }
                 release.apkDownloadUrl != null -> {
                     TextButton(onClick = onStartDownload) {
-                        Text("立即下载更新", color = p.terracotta, fontWeight = FontWeight.Bold)
+                        Text("立即下载更新", color = p.accent, fontWeight = FontWeight.Bold)
                     }
                 }
                 else -> {
@@ -213,7 +213,7 @@ fun UpdateDialog(
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl))) }
                         onDismiss()
                     }) {
-                        Text("前往 GitHub 下载", color = p.terracotta, fontWeight = FontWeight.Bold)
+                        Text("前往 GitHub 下载", color = p.accent, fontWeight = FontWeight.Bold)
                     }
                 }
             }

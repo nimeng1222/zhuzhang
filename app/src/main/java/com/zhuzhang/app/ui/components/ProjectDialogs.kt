@@ -208,27 +208,11 @@ fun ProjectEditorScreen(
             .statusBarsPadding()
     ) {
         // Fixed Top Bar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(p.navBg)
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { attemptBack() }) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "返回",
-                    tint = p.textPrimary
-                )
-            }
-            Text(
-                text = if (currentProjectId == 0L) "新建组合项目" else "编辑项目信息",
-                style = MaterialTheme.typography.titleLarge,
-                color = p.textPrimary
-            )
-        }
-        HorizontalDivider(color = p.border)
+        BentoTopBar(
+            title = if (currentProjectId == 0L) "新建组合项目" else "编辑项目信息",
+            subtitle = "分多次付款的大项，可排定金 / 中期款 / 尾款",
+            onBack = { attemptBack() }
+        )
 
         // Scrollable Form Content
         Column(
@@ -259,7 +243,7 @@ fun ProjectEditorScreen(
                                     onClick = { categoryId = cat.id },
                                     label = { Text(cat.name) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = p.terracotta,
+                                        selectedContainerColor = p.accent,
                                         selectedLabelColor = Color.White
                                     )
                                 )
@@ -271,7 +255,7 @@ fun ProjectEditorScreen(
                         value = contractText,
                         onValueChange = { contractText = it; errorMsg = null },
                         label = { Text("原合同总价（元，选填；不填则仅按实付/计划汇总）") },
-                        prefix = { Text("¥ ", fontWeight = FontWeight.Bold, color = p.terracotta) },
+                        prefix = { Text("¥ ", fontWeight = FontWeight.Bold, color = p.accent) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
@@ -331,15 +315,15 @@ fun ProjectEditorScreen(
                         )
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = p.terracottaSoft,
-                            border = BorderStroke(1.dp, p.terracotta),
+                            color = p.accentSoft,
+                            border = BorderStroke(1.dp, p.accent),
                             modifier = Modifier.clickable {
                                 val t = newTagInput.trim().removePrefix("#")
                                 if (t.isNotEmpty() && !selectedTags.contains(t)) selectedTags.add(t)
                                 newTagInput = ""
                             }
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "添加", tint = p.terracotta, modifier = Modifier.padding(14.dp))
+                            Icon(Icons.Rounded.Add, contentDescription = "添加", tint = p.accent, modifier = Modifier.padding(14.dp))
                         }
                     }
                     val candidateTags = (uiState.tags.map { it.name } + selectedTags).distinct()
@@ -378,7 +362,7 @@ fun ProjectEditorScreen(
             }
 
             if (errorMsg != null) {
-                Text(errorMsg!!, color = p.overrunRed, style = MaterialTheme.typography.bodySmall)
+                Text(errorMsg!!, color = p.red, style = MaterialTheme.typography.bodySmall)
             }
 
             Spacer(Modifier.height(12.dp))
@@ -398,18 +382,18 @@ fun ProjectEditorScreen(
             OutlinedButton(
                 enabled = !isSaving,
                 onClick = { submit(andReturn = false) },
-                border = BorderStroke(1.dp, p.terracotta),
+                border = BorderStroke(1.dp, p.accent),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .weight(0.42f)
                     .height(48.dp)
             ) {
-                Text("保存", color = p.terracotta, fontWeight = FontWeight.Bold)
+                Text("保存", color = p.accent, fontWeight = FontWeight.Bold)
             }
             Button(
                 enabled = !isSaving,
                 onClick = { submit(andReturn = true) },
-                colors = ButtonDefaults.buttonColors(containerColor = p.terracotta, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = Color.White),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .weight(0.58f)
@@ -435,7 +419,7 @@ fun ProjectEditorScreen(
                     showDiscardConfirm = false
                     leavePage()
                 }) {
-                    Text("不保存返回", color = p.overrunRed, fontWeight = FontWeight.Bold)
+                    Text("不保存返回", color = p.red, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -510,7 +494,7 @@ fun PaymentPlanDialog(
                     onClear = { dueDate = null }
                 )
                 if (errorMsg != null) {
-                    Text(errorMsg!!, color = p.overrunRed, style = MaterialTheme.typography.bodySmall)
+                    Text(errorMsg!!, color = p.red, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -540,14 +524,14 @@ fun PaymentPlanDialog(
                 )
                 onDismiss()
             }) {
-                Text("保存", color = p.terracotta, fontWeight = FontWeight.Bold)
+                Text("保存", color = p.accent, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             Row {
                 if (editingPlan != null && onDelete != null) {
                     TextButton(onClick = { onDelete(editingPlan.id); onDismiss() }) {
-                        Text("删除", color = p.overrunRed)
+                        Text("删除", color = p.red)
                     }
                 }
                 TextButton(onClick = onDismiss) { Text("取消") }
@@ -595,7 +579,7 @@ fun ConvertWishlistDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (mode == k) p.terracotta else Color.Transparent)
+                                .background(if (mode == k) p.accent else Color.Transparent)
                                 .clickable { mode = k }
                                 .padding(vertical = 7.dp),
                             contentAlignment = Alignment.Center
@@ -633,7 +617,7 @@ fun ConvertWishlistDialog(
                         }
                     }
                 }
-                if (errorMsg != null) Text(errorMsg!!, color = p.overrunRed, style = MaterialTheme.typography.bodySmall)
+                if (errorMsg != null) Text(errorMsg!!, color = p.red, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
@@ -655,7 +639,7 @@ fun ConvertWishlistDialog(
                 }
                 onDismiss()
             }) {
-                Text("确认转化", color = p.terracotta, fontWeight = FontWeight.Bold)
+                Text("确认转化", color = p.accent, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -706,7 +690,7 @@ fun BatchMergeToProjectDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (createNew == isNew) p.terracotta else Color.Transparent)
+                                    .background(if (createNew == isNew) p.accent else Color.Transparent)
                                     .clickable { createNew = isNew }
                                     .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center
@@ -782,8 +766,8 @@ fun BatchMergeToProjectDialog(
                         onClick = { asAddon = false },
                         label = { Text("计入原合同进度") },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = p.terracottaSoft,
-                            selectedLabelColor = p.terracotta
+                            selectedContainerColor = p.accentSoft,
+                            selectedLabelColor = p.accent
                         )
                     )
                     FilterChip(
@@ -791,13 +775,13 @@ fun BatchMergeToProjectDialog(
                         onClick = { asAddon = true },
                         label = { Text("作为合同外增项") },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = p.dueOrangeSoft,
-                            selectedLabelColor = p.dueOrange
+                            selectedContainerColor = p.orangeSoft,
+                            selectedLabelColor = p.orange
                         )
                     )
                 }
 
-                if (errorMsg != null) Text(errorMsg!!, color = p.overrunRed, style = MaterialTheme.typography.bodySmall)
+                if (errorMsg != null) Text(errorMsg!!, color = p.red, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
@@ -826,7 +810,7 @@ fun BatchMergeToProjectDialog(
                 }
                 onDismiss()
             }) {
-                Text("确认组合", color = p.terracotta, fontWeight = FontWeight.Bold)
+                Text("确认组合", color = p.accent, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

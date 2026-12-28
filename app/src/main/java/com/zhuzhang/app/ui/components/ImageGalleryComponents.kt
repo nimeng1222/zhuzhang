@@ -184,7 +184,7 @@ private fun PickerTile(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, contentDescription = label, tint = p.terracotta, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = label, tint = p.accent, modifier = Modifier.size(22.dp))
         Spacer(Modifier.height(3.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = p.textSecondary)
     }

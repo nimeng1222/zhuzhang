@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zhuzhang.app.data.export.ShareReportRenderer
 import com.zhuzhang.app.domain.DateFormatters
+import com.zhuzhang.app.ui.components.BentoTopBar
 import com.zhuzhang.app.ui.state.MainUiState
 import com.zhuzhang.app.ui.theme.ZhuZhangTheme
 import kotlinx.coroutines.Dispatchers
@@ -121,22 +122,11 @@ fun ShareReportPreviewScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(p.navBg)
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = p.textPrimary)
-                }
-                Column {
-                    Text("装修进度长图", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
-                    Text("离线高清生成，直接转发微信发给伴侣或家人", style = MaterialTheme.typography.labelSmall, color = p.textMuted)
-                }
-            }
-            HorizontalDivider(color = p.border)
+            BentoTopBar(
+                title = "装修进度长图",
+                subtitle = "离线高清生成，直接转发微信发给伴侣或家人",
+                onBack = onBack
+            )
 
             Box(
                 modifier = Modifier
@@ -149,7 +139,7 @@ fun ShareReportPreviewScreen(
                 val bmp = renderedBitmap
                 if (bmp == null) {
                     Box(modifier = Modifier.padding(top = 80.dp)) {
-                        CircularProgressIndicator(color = p.terracotta)
+                        CircularProgressIndicator(color = p.accent)
                     }
                 } else {
                     val ratio = bmp.width.toFloat() / bmp.height.coerceAtLeast(1).toFloat()
@@ -191,15 +181,15 @@ fun ShareReportPreviewScreen(
                             }
                         }
                     },
-                    border = BorderStroke(1.dp, p.terracotta),
+                    border = BorderStroke(1.dp, p.accent),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(0.45f)
                         .height(48.dp)
                 ) {
-                    Icon(Icons.Rounded.Download, contentDescription = null, tint = p.terracotta, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Download, contentDescription = null, tint = p.accent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(5.dp))
-                    Text("存到相册", color = p.terracotta, fontWeight = FontWeight.Bold)
+                    Text("存到相册", color = p.accent, fontWeight = FontWeight.Bold)
                 }
 
                 Button(
@@ -228,7 +218,7 @@ fun ShareReportPreviewScreen(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = p.terracotta, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = Color.White),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(0.55f)

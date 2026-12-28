@@ -61,8 +61,8 @@ import com.zhuzhang.app.data.local.PlanStatus
 import com.zhuzhang.app.domain.DateFormatters
 import com.zhuzhang.app.domain.MoneyFormat
 import com.zhuzhang.app.domain.ProjectSummary
+import com.zhuzhang.app.ui.bento.BentoLogic
 import com.zhuzhang.app.ui.theme.ZhuZhangTheme
-import com.zhuzhang.app.ui.theme.parseHexColor
 
 fun categoryIconVector(iconKey: String): ImageVector = when (iconKey) {
     "construction" -> Icons.Rounded.Construction
@@ -77,25 +77,28 @@ fun categoryIconVector(iconKey: String): ImageVector = when (iconKey) {
     else -> Icons.Rounded.Category
 }
 
+/** 分类强调色（展示层映射，不改数据库）。 */
+@Composable
+fun categoryAccentColor(iconKey: String, colorHex: String?): Color {
+    val p = ZhuZhangTheme.palette
+    return BentoLogic.categoryAccent(iconKey, colorHex ?: "#8E8E93", p.isDark)
+}
+
 @Composable
 fun HeroDarkCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val p = ZhuZhangTheme.palette
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(25.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(elevation = if (p.isDark) 4.dp else 10.dp, shape = shape, clip = false)
+            .shadow(elevation = if (p.isDark) 0.dp else 8.dp, shape = shape, clip = false, ambientColor = p.dockShadow, spotColor = p.dockShadow)
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(p.heroStart, p.heroEnd)
-                )
-            )
+            .background(Brush.linearGradient(colors = listOf(p.heroStart, p.heroEnd)))
             .border(1.dp, p.heroBorder, shape)
-            .padding(18.dp)
+            .padding(16.dp)
     ) {
         Column(content = content)
     }
@@ -108,17 +111,12 @@ fun SurfaceCard(
     contentPadding: Int = 14,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val p = ZhuZhangTheme.palette
-    val shape = RoundedCornerShape(16.dp)
-    val baseMod = modifier
-        .fillMaxWidth()
-        .clip(shape)
-        .background(p.surface)
-        .border(1.dp, p.border, shape)
-        .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-        .padding(contentPadding.dp)
-
-    Column(modifier = baseMod, content = content)
+    BentoCard(
+        modifier = modifier,
+        onClick = onClick,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(contentPadding.dp),
+        content = content
+    )
 }
 
 @Composable
@@ -149,7 +147,7 @@ fun StackedProgressBar(
                     .weight(paid)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(p.paidGreen)
+                    .background(p.green)
             )
         }
         if (due > 0.005f) {
@@ -158,7 +156,7 @@ fun StackedProgressBar(
                     .weight(due)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(p.dueOrange)
+                    .background(p.orange)
             )
         }
         if (plan > 0.005f) {
@@ -167,7 +165,7 @@ fun StackedProgressBar(
                     .weight(plan)
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(p.plannedSlate)
+                    .background(p.indigo)
             )
         }
         val rem = (1f - paid - due - plan).coerceAtLeast(0f)
@@ -184,31 +182,12 @@ fun SectionHeader(
     onActionClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val p = ZhuZhangTheme.palette
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Bold),
-            color = p.textPrimary
-        )
-        if (actionText != null && onActionClick != null) {
-            Text(
-                text = actionText,
-                style = MaterialTheme.typography.labelMedium,
-                color = p.terracotta,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onActionClick)
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
-            )
-        }
-    }
+    BentoSectionTitle(
+        title = title,
+        modifier = modifier,
+        actionText = actionText,
+        onActionClick = onActionClick
+    )
 }
 
 @Composable
@@ -219,18 +198,18 @@ fun CategoryGlyph(
     modifier: Modifier = Modifier
 ) {
     val p = ZhuZhangTheme.palette
-    val accent = if (colorHex != null) parseHexColor(colorHex, p.terracotta) else p.iconBoxFg
+    val accent = categoryAccentColor(iconKey, colorHex)
     Box(
         modifier = modifier
             .size(sizeDp.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (p.isDark) accent.copy(alpha = 0.18f) else p.iconBoxBg),
+            .clip(RoundedCornerShape(sizeDp * 0.3f))
+            .background(accent.copy(alpha = if (p.isDark) 0.24f else 0.14f)),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = categoryIconVector(iconKey),
             contentDescription = null,
-            tint = if (p.isDark) accent else p.iconBoxFg,
+            tint = accent,
             modifier = Modifier.size((sizeDp * 0.56f).dp)
         )
     }
@@ -243,19 +222,7 @@ fun StatusPill(
     fg: Color,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(bg)
-            .padding(horizontal = 7.dp, vertical = 2.5.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = fg,
-            maxLines = 1
-        )
-    }
+    BentoBadge(text = text, bg = bg, fg = fg, modifier = modifier)
 }
 
 @Composable
@@ -268,7 +235,7 @@ fun ProjectProgressCard(
     val proj = summary.project
     val isSettled = proj.isSettled()
 
-    SurfaceCard(onClick = onClick, modifier = modifier) {
+    BentoCard(onClick = onClick, modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -300,7 +267,7 @@ fun ProjectProgressCard(
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = "已结清",
-                                tint = p.paidGreen,
+                                tint = p.green,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -317,9 +284,9 @@ fun ProjectProgressCard(
                         )
                         if (summary.addonNetFen > 0L) {
                             StatusPill(
-                                text = "增项+${MoneyFormat.formatYuan(summary.addonNetFen, showSymbol = false)}",
-                                bg = p.dueOrangeSoft,
-                                fg = p.dueOrange
+                                text = "增项 ${MoneyFormat.formatYuan(summary.addonNetFen, showSymbol = false)}",
+                                bg = p.orangeSoft,
+                                fg = p.orangeText
                             )
                         }
                     }
@@ -345,8 +312,8 @@ fun ProjectProgressCard(
                         fontFeatureSettings = "tnum"
                     ),
                     color = when {
-                        isSettled -> p.paidGreen
-                        summary.remainingDueFen > 0L -> p.dueOrange
+                        isSettled -> p.greenText
+                        summary.remainingDueFen > 0L -> p.orangeText
                         else -> p.textPrimary
                     }
                 )
@@ -355,7 +322,6 @@ fun ProjectProgressCard(
 
         Spacer(Modifier.height(10.dp))
 
-        // Progress bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -368,7 +334,7 @@ fun ProjectProgressCard(
                     .fillMaxWidth(summary.progressFraction.coerceIn(0f, 1f))
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(if (isSettled) p.paidGreen else p.paidGreen)
+                    .background(if (isSettled) p.green else p.accent)
             )
         }
 
@@ -396,7 +362,6 @@ fun ProjectProgressCard(
                 modifier = Modifier.weight(1f)
             )
 
-            // Compact stage pills (up to 3)
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 val paidLabels = summary.payments
                     .filter { it.paymentTypeEnum() != PaymentType.REFUND }
@@ -404,14 +369,14 @@ fun ProjectProgressCard(
                     .take(2)
                 paidLabels.forEach { pay ->
                     val shortName = pay.stageLabel.ifBlank { "已付" }.take(4)
-                    StatusPill(text = "$shortName✓", bg = p.paidGreenSoft, fg = p.paidGreen)
+                    StatusPill(text = "$shortName✓", bg = p.greenSoft, fg = p.greenText)
                 }
                 val firstPending = summary.plans.firstOrNull { it.status == PlanStatus.PENDING.name }
                 if (firstPending != null && !isSettled) {
                     StatusPill(
                         text = "${firstPending.title.take(4)}待付",
-                        bg = p.dueOrangeSoft,
-                        fg = p.dueOrange
+                        bg = p.orangeSoft,
+                        fg = p.orangeText
                     )
                 }
             }
@@ -433,9 +398,9 @@ fun DatePickerField(
 
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable { showPicker = true },
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         color = p.chipBg,
         border = BorderStroke(1.dp, p.border)
     ) {
@@ -447,7 +412,7 @@ fun DatePickerField(
             Icon(
                 imageVector = Icons.Rounded.CalendarToday,
                 contentDescription = null,
-                tint = p.terracotta,
+                tint = p.accent,
                 modifier = Modifier.size(16.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -465,11 +430,11 @@ fun DatePickerField(
                 Text(
                     text = "清除",
                     style = MaterialTheme.typography.labelSmall,
-                    color = p.textMuted,
+                    color = p.accent,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(CircleShape)
                         .clickable(onClick = onClear)
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
         }
@@ -490,7 +455,7 @@ fun DatePickerField(
                     }
                     showPicker = false
                 }) {
-                    Text("确定", color = p.terracotta, fontWeight = FontWeight.Bold)
+                    Text("确定", color = p.accent, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

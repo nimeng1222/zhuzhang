@@ -63,6 +63,7 @@ import com.zhuzhang.app.data.local.BudgetConfigEntity
 import com.zhuzhang.app.data.local.CategoryEntity
 import com.zhuzhang.app.data.local.ThemeMode
 import com.zhuzhang.app.domain.MoneyFormat
+import com.zhuzhang.app.ui.components.BentoTopBar
 import com.zhuzhang.app.ui.components.StatusPill
 import com.zhuzhang.app.ui.components.SurfaceCard
 import com.zhuzhang.app.ui.state.MainUiState
@@ -149,19 +150,11 @@ fun SettingsScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(p.navBg)
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = { attemptBack() }) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "返回", tint = p.textPrimary)
-            }
-            Text("账本与预算设置", style = MaterialTheme.typography.titleLarge, color = p.textPrimary)
-        }
-        HorizontalDivider(color = p.border)
+        BentoTopBar(
+            title = "账本与预算设置",
+            subtitle = "预算、分类、备份与更新",
+            onBack = { attemptBack() }
+        )
 
         Column(
             modifier = Modifier
@@ -186,14 +179,14 @@ fun SettingsScreen(
                         value = budgetText,
                         onValueChange = { budgetText = it; errorMsg = null },
                         label = { Text("装修总预算（元）") },
-                        prefix = { Text("¥ ", fontWeight = FontWeight.Bold, color = p.terracotta) },
+                        prefix = { Text("¥ ", fontWeight = FontWeight.Bold, color = p.accent) },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp)
                     )
 
-                    Text("界面主题（摩登陶土黑卡风）", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
+                    Text("界面主题（浅色 / 深色 / 跟随系统）", style = MaterialTheme.typography.labelMedium, color = p.textSecondary)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -212,7 +205,7 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(if (sel) p.terracotta else Color.Transparent)
+                                    .background(if (sel) p.accent else Color.Transparent)
                                     .clickable { themeMode = mode }
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
@@ -239,7 +232,7 @@ fun SettingsScreen(
                     )
 
                     if (errorMsg != null) {
-                        Text(errorMsg!!, color = p.overrunRed, style = MaterialTheme.typography.bodySmall)
+                        Text(errorMsg!!, color = p.red, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -278,9 +271,9 @@ fun SettingsScreen(
                             },
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(p.terracottaSoft)
+                                .background(p.accentSoft)
                         ) {
-                            Icon(Icons.Rounded.Add, contentDescription = "添加大类", tint = p.terracotta)
+                            Icon(Icons.Rounded.Add, contentDescription = "添加大类", tint = p.accent)
                         }
                     }
 
@@ -340,7 +333,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text("清空全部数据", color = p.overrunRed)
+                            Text("清空全部数据", color = p.red)
                         }
                     }
                 }
@@ -358,7 +351,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            Icon(Icons.Rounded.Info, contentDescription = null, tint = p.terracotta, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Info, contentDescription = null, tint = p.accent, modifier = Modifier.size(18.dp))
                             Text("关于筑账", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = p.textPrimary)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -370,8 +363,8 @@ fun SettingsScreen(
                             if (updateState.availableRelease != null) {
                                 StatusPill(
                                     text = "有新版本",
-                                    bg = p.terracottaSoft,
-                                    fg = p.terracotta
+                                    bg = p.accentSoft,
+                                    fg = p.accent
                                 )
                             }
                         }
@@ -408,7 +401,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                             contentDescription = "打开 GitHub",
-                            tint = p.terracotta,
+                            tint = p.accent,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -417,7 +410,7 @@ fun SettingsScreen(
                         Text(
                             text = updateState.lastCheckMessage,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (updateState.availableRelease != null) p.terracotta else p.textMuted
+                            color = if (updateState.availableRelease != null) p.accent else p.textMuted
                         )
                     }
 
@@ -427,14 +420,14 @@ fun SettingsScreen(
                         onClick = {
                             if (hasUpdate) onOpenUpdateDialog() else onCheckForUpdates()
                         },
-                        border = BorderStroke(1.dp, if (hasUpdate) p.terracotta else p.border),
+                        border = BorderStroke(1.dp, if (hasUpdate) p.accent else p.border),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (updateState.isChecking) {
                             CircularProgressIndicator(
                                 strokeWidth = 2.dp,
-                                color = p.terracotta,
+                                color = p.accent,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(Modifier.size(8.dp))
@@ -443,13 +436,13 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.SystemUpdate,
                                 contentDescription = null,
-                                tint = if (hasUpdate) p.terracotta else p.textPrimary,
+                                tint = if (hasUpdate) p.accent else p.textPrimary,
                                 modifier = Modifier.size(17.dp)
                             )
                             Spacer(Modifier.size(6.dp))
                             Text(
                                 text = if (hasUpdate) "发现新版本 ${updateState.availableRelease?.tagName} · 立即更新" else "检查在线更新",
-                                color = if (hasUpdate) p.terracotta else p.textPrimary,
+                                color = if (hasUpdate) p.accent else p.textPrimary,
                                 fontWeight = if (hasUpdate) FontWeight.Bold else FontWeight.Medium
                             )
                         }
@@ -472,17 +465,17 @@ fun SettingsScreen(
         ) {
             OutlinedButton(
                 onClick = { submit(andReturn = false) },
-                border = BorderStroke(1.dp, p.terracotta),
+                border = BorderStroke(1.dp, p.accent),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .weight(0.42f)
                     .height(48.dp)
             ) {
-                Text("保存", color = p.terracotta, fontWeight = FontWeight.Bold)
+                Text("保存", color = p.accent, fontWeight = FontWeight.Bold)
             }
             Button(
                 onClick = { submit(andReturn = true) },
-                colors = ButtonDefaults.buttonColors(containerColor = p.terracotta, contentColor = Color.White),
+                colors = ButtonDefaults.buttonColors(containerColor = p.accent, contentColor = Color.White),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .weight(0.58f)
@@ -504,7 +497,7 @@ fun SettingsScreen(
                     showDiscardConfirm = false
                     onBack()
                 }) {
-                    Text("不保存返回", color = p.overrunRed, fontWeight = FontWeight.Bold)
+                    Text("不保存返回", color = p.red, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -537,7 +530,7 @@ fun SettingsScreen(
                     onDeleteCategory(cat.id)
                     pendingDeleteCategory = null
                 }) {
-                    Text("确认删除", color = p.overrunRed, fontWeight = FontWeight.Bold)
+                    Text("确认删除", color = p.red, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -557,7 +550,7 @@ fun SettingsScreen(
                     onLoadDemoData()
                     onBack()
                 }) {
-                    Text("仍然载入", color = p.terracotta, fontWeight = FontWeight.Bold)
+                    Text("仍然载入", color = p.accent, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -577,7 +570,7 @@ fun SettingsScreen(
                     onClearAllData()
                     onBack()
                 }) {
-                    Text("确认清空", color = p.overrunRed, fontWeight = FontWeight.Bold)
+                    Text("确认清空", color = p.red, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
