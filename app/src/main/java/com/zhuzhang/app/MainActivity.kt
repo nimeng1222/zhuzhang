@@ -87,7 +87,9 @@ import com.zhuzhang.app.ui.screens.ShareReportPreviewScreen
 import com.zhuzhang.app.ui.screens.StatsScreen
 import com.zhuzhang.app.ui.screens.VendorDetailScreen
 import com.zhuzhang.app.ui.screens.VendorEditorScreen
+import com.zhuzhang.app.ui.screens.WishlistDetailScreen
 import com.zhuzhang.app.ui.screens.WishlistEditorScreen
+import com.zhuzhang.app.ui.screens.WishlistListScreen
 import com.zhuzhang.app.ui.state.MainViewModel
 import com.zhuzhang.app.ui.state.UiPrefs
 import com.zhuzhang.app.ui.theme.ZhuZhangTheme
@@ -131,7 +133,8 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
     var openProjectId by rememberSaveable { mutableStateOf<Long?>(null) }
     var openVendorName by rememberSaveable { mutableStateOf<String?>(null) }
     var showStats by rememberSaveable { mutableStateOf(false) }
-    var projectsScrollToWishlist by remember { mutableStateOf(false) }
+    var showWishlist by rememberSaveable { mutableStateOf(false) }
+    var openWishlistItemId by remember { mutableStateOf<Long?>(null) }
     var constructionStage by remember { mutableIntStateOf(uiPrefs.constructionStage) }
 
     // Full-screen pages layered cleanly (no swipe-to-dismiss sheets!)
@@ -156,7 +159,9 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
             showGallery ||
             showShareReport ||
             showSettings
-    val hasDetailOpen = openProjectId != null || openVendorName != null
+    val hasProjectOrVendorDetail = openProjectId != null || openVendorName != null
+    val wishlistOpen = showWishlist || openWishlistItemId != null
+    val hasDetailOpen = hasProjectOrVendorDetail || wishlistOpen
     val imeVisible = WindowInsets.ime.getBottom(density) > 0
     val dockVisible = !hasDetailOpen && !hasFullScreenEditorOpen && !showStats && !imeVisible
 
@@ -164,11 +169,19 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
         showStats = false
     }
 
-    BackHandler(enabled = hasDetailOpen && !hasFullScreenEditorOpen) {
+    BackHandler(enabled = hasProjectOrVendorDetail && !hasFullScreenEditorOpen) {
         if (openProjectId != null) {
             openProjectId = null
         } else {
             openVendorName = null
+        }
+    }
+
+    BackHandler(enabled = wishlistOpen && !hasFullScreenEditorOpen) {
+        if (openWishlistItemId != null) {
+            openWishlistItemId = null
+        } else {
+            showWishlist = false
         }
     }
 
@@ -203,10 +216,8 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
                         onOpenStats = { showStats = true },
                         onOpenBudget = { currentTab = MainTab.BUDGET },
                         onOpenLedger = { currentTab = MainTab.LEDGER },
-                        onOpenProjects = { scrollToWishlist ->
-                            projectsScrollToWishlist = scrollToWishlist
-                            currentTab = MainTab.PROJECTS
-                        },
+                        onOpenProjects = { currentTab = MainTab.PROJECTS },
+                        onOpenWishlist = { showWishlist = true },
                         onOpenProject = { openProjectId = it },
                         onAddWishlist = { wishlistEditorTarget = true to null },
                         onConfirmPlan = { plan ->
@@ -245,8 +256,6 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
 
                     MainTab.BUDGET -> BudgetScreen(
                         uiState = uiState,
-                        onOpenStats = { showStats = true },
-                        onOpenProjects = { currentTab = MainTab.PROJECTS },
                         onToggleIncludeWishlist = { viewModel.toggleIncludeWishlist() }
                     )
 
@@ -262,8 +271,11 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
                         onOpenVendor = { openVendorName = it },
                         onCreateVendor = { vendorEditorTarget = true to null },
                         onAddWishlist = { wishlistEditorTarget = true to null },
-                        onEditWishlist = { wishlistEditorTarget = true to it },
-                        onConvertWishlist = { convertingWishlistItem = it },
+                        onOpenWishlist = { showWishlist = true },
+                        onOpenWishlistItem = { id ->
+                            showWishlist = true
+                            openWishlistItemId = id
+                        },
                         onConfirmPlan = { plan ->
                             recordScreenRequest = RecordScreenRequest(
                                 presetProjectId = plan.projectId,
@@ -272,9 +284,7 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
                         },
                         onAddPaymentForProject = { pid ->
                             recordScreenRequest = RecordScreenRequest(presetProjectId = pid)
-                        },
-                        scrollToWishlist = projectsScrollToWishlist,
-                        onConsumeScroll = { projectsScrollToWishlist = false }
+                        }
                     )
                 }
             }
@@ -317,6 +327,23 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
                         onRestoreZip = { uri -> viewModel.restoreZipBackup(context, uri) },
                         onExportExcel = { uri -> viewModel.exportExcel(context, uri) },
                         onExportCsv = { uri -> viewModel.exportCsv(context, uri) }
+                    )
+                }
+            }
+
+            // Layer 0.85: 待购清单（独立页面，从拼盘「查看待购」或项目页进入）
+            if (showWishlist) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(p.canvas)
+                        .statusBarsPadding()
+                ) {
+                    WishlistListScreen(
+                        uiState = uiState,
+                        onBack = { showWishlist = false },
+                        onAdd = { wishlistEditorTarget = true to null },
+                        onOpenItem = { openWishlistItemId = it }
                     )
                 }
             }
@@ -404,6 +431,52 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
                             viewModel.clearVendorFromPayment(payId)
                         },
                         onOpenProject = { pid -> openProjectId = pid }
+                    )
+                }
+            }
+
+            // Layer 0.95: 待购详情（记实际成交价 / 标记已买 / 参考图 / 转购买 / 编辑 / 删除）
+            val wishlistItemId = openWishlistItemId
+            if (wishlistItemId != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(p.canvas)
+                        .statusBarsPadding()
+                ) {
+                    WishlistDetailScreen(
+                        itemId = wishlistItemId,
+                        uiState = uiState,
+                        attachmentManager = attachmentManager,
+                        enableBackHandler = !hasFullScreenEditorOpen,
+                        onBack = { openWishlistItemId = null },
+                        onEdit = { wishlistEditorTarget = true to it },
+                        onDelete = { id ->
+                            openWishlistItemId = null
+                            viewModel.deleteWishlistItem(id)
+                        },
+                        onConvert = { convertingWishlistItem = it },
+                        onMarkBought = { item, actualFen ->
+                            viewModel.convertWishlistToPayment(
+                                wishlistId = item.id,
+                                amountFen = actualFen,
+                                categoryId = item.categoryId,
+                                stageLabel = item.name,
+                                paidAt = System.currentTimeMillis(),
+                                paymentMethod = uiState.config.paymentMethodList().firstOrNull() ?: "微信支付",
+                                payer = uiState.config.payerList().firstOrNull() ?: "我",
+                                vendorName = "",
+                                note = item.note
+                            )
+                        },
+                        onOpenPayment = { pay ->
+                            recordScreenRequest = RecordScreenRequest(editingPayment = pay)
+                        },
+                        onOpenProject = { pid ->
+                            showWishlist = false
+                            openWishlistItemId = null
+                            openProjectId = pid
+                        }
                     )
                 }
             }
@@ -588,6 +661,8 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
                         vendorName = vendor,
                         note = item.note
                     ) { newProjId ->
+                        showWishlist = false
+                        openWishlistItemId = null
                         openProjectId = newProjId
                     }
                 },

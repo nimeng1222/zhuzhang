@@ -90,7 +90,8 @@ fun HomeScreen(
     onOpenStats: () -> Unit,
     onOpenBudget: () -> Unit,
     onOpenLedger: () -> Unit,
-    onOpenProjects: (scrollToWishlist: Boolean) -> Unit,
+    onOpenProjects: () -> Unit,
+    onOpenWishlist: () -> Unit,
     onOpenProject: (Long) -> Unit,
     onAddWishlist: () -> Unit,
     onConfirmPlan: (PaymentPlanEntity) -> Unit,
@@ -380,7 +381,7 @@ fun HomeScreen(
                                 value = BentoFormat.wan(overview.committedDueFen),
                                 bg = p.orangeSoft,
                                 fg = p.orangeText,
-                                onClick = { onOpenProjects(false) },
+                                onClick = { onOpenProjects() },
                                 modifier = Modifier.weight(1f)
                             )
                             MetricTile(
@@ -388,7 +389,7 @@ fun HomeScreen(
                                 value = BentoFormat.wan(overview.wishlistPlannedFen),
                                 bg = p.indigoSoft,
                                 fg = p.indigo,
-                                onClick = { onOpenProjects(true) },
+                                onClick = onOpenWishlist,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -413,7 +414,7 @@ fun HomeScreen(
                             )
                             WishTile(
                                 uiState = uiState,
-                                onOpen = { onOpenProjects(true) },
+                                onOpen = onOpenWishlist,
                                 onAdd = onAddWishlist,
                                 modifier = Modifier
                                     .weight(1f)
@@ -446,7 +447,7 @@ fun HomeScreen(
                             }
                             WishTile(
                                 uiState = uiState,
-                                onOpen = { onOpenProjects(true) },
+                                onOpen = onOpenWishlist,
                                 onAdd = onAddWishlist,
                                 modifier = Modifier.weight(1f)
                             )
@@ -460,7 +461,7 @@ fun HomeScreen(
             val tickets = uiState.upcomingPlans.take(2)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (tickets.isEmpty()) {
-                    BentoCard(onClick = { onOpenProjects(false) }) {
+                    BentoCard(onClick = { onOpenProjects() }) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -515,7 +516,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .align(Alignment.End)
                                 .clip(CircleShape)
-                                .clickable { onOpenProjects(false) }
+                                .clickable { onOpenProjects() }
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
@@ -611,7 +612,7 @@ fun HomeScreen(
                     .height(54.dp)
                     .clip(RoundedCornerShape(19.dp))
                     .background(p.surface)
-                    .clickable { onOpenProjects(false) }
+                    .clickable { onOpenProjects() }
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween

@@ -1,7 +1,6 @@
 package com.zhuzhang.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,684 +8,282 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zhuzhang.app.domain.MoneyFormat
-import com.zhuzhang.app.ui.bento.AlertLevel
-import com.zhuzhang.app.ui.bento.BentoFormat
 import com.zhuzhang.app.ui.bento.BentoLogic
 import com.zhuzhang.app.ui.components.BentoCard
-import com.zhuzhang.app.ui.components.BentoPillButton
-import com.zhuzhang.app.ui.components.PillStyle
 import com.zhuzhang.app.ui.components.SubBar
-import com.zhuzhang.app.ui.components.WaterTank
-import com.zhuzhang.app.ui.components.categoryAccentColor
 import com.zhuzhang.app.ui.state.MainUiState
 import com.zhuzhang.app.ui.theme.ZhuZhangTheme
-import kotlin.math.roundToInt
 
 /**
- * 预算水舱：四根水柱（已实付 / 待付 / 待购预扣 / 机动），
- * 预扣比例滑块与涨价压测都是本地模拟，只读真实账目，不写任何数据。
+ * 预算账单：顶部大字先说「预计还能花多少」，下面依次是
+ * 装修总预算 / 已经付了 / 合同还要付 / 待购预计花费 / 预计剩余。
+ * 金额口径与四层预算一致（已实付、合同待付、待购预估、机动剩余）。
+ * 「含待购」开关决定待购预估是否计入；涨价压测等模拟收在折叠的「试算」里，只读不写。
  */
 @Composable
 fun BudgetScreen(
     uiState: MainUiState,
-    onOpenStats: () -> Unit,
-    onOpenProjects: () -> Unit,
     onToggleIncludeWishlist: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val p = ZhuZhangTheme.palette
     val overview = uiState.overview
-    val includeWishlist = uiState.config.includeWishlistInRemaining
-    val now = remember { System.currentTimeMillis() }
+    val includeWishlist = overview.includeWishlistInRemaining
+    val remainingFen = overview.effectiveRemainingFen
+    val overBudget = remainingFen < 0L
 
+    var simExpanded by remember { mutableStateOf(false) }
     var reservePct by remember(includeWishlist) { mutableIntStateOf(if (includeWishlist) 100 else 0) }
-    var stressOn by remember { androidx.compose.runtime.mutableStateOf(false) }
-    var stressPct by remember { mutableIntStateOf(10) }
-    var selectedTank by remember { mutableIntStateOf(3) }
+    var stressPct by remember { mutableIntStateOf(0) }
+    val sim = BentoLogic.simulateBudget(overview, reservePct, stressPct)
 
-    val sim = BentoLogic.simulateBudget(overview, reservePct, if (stressOn) stressPct else 0)
-    val overdue = remember(uiState.upcomingPlans, now) {
-        BentoLogic.overduePlans(uiState.upcomingPlans, now)
-    }
-    val alert = BentoLogic.computeHomeAlert(overview, overdue.size, overdue.sumOf { it.plan.amountFen })
-
-    val tankInfos = listOf(
-        "已实付 ${MoneyFormat.formatYuan(sim.paidFen)} · 占总预算 ${BentoFormat.percent(sim.fractionOfTotal(sim.paidFen))}，资金已落地。",
-        "已签待付 ${MoneyFormat.formatYuan(sim.dueFen)} · 占总预算 ${BentoFormat.percent(sim.fractionOfTotal(sim.dueFen))}，来自未结清项目的合同尾款与待付节点。",
-        "待购预扣 ${MoneyFormat.formatYuan(sim.wishlistReservedFen)} · 按待购预估的 $reservePct% 预扣" +
-            if (stressOn) "，再模拟上涨 $stressPct%。" else "。",
-        if (sim.isOverBudget) {
-            "预计超支 ${MoneyFormat.formatYuan(-sim.remainingFen)} · 压减待购或重排预算后再下单。"
-        } else {
-            "机动剩余 ${MoneyFormat.formatYuan(sim.remainingFen)} · 拖动预扣滑块看它的消长。"
-        }
-    )
-
-    val nextTwo = uiState.upcomingPlans.take(2)
-    val nextTwoSum = nextTwo.sumOf { it.plan.amountFen }
-    val monthly = uiState.stats.byMonth.filter { it.paidNetFen > 0L }
-    val avgMonthly = if (monthly.isEmpty()) 0L else monthly.sumOf { it.paidNetFen } / monthly.size
-    val latestMonth = uiState.stats.byMonth.lastOrNull()
-    val monthNote = when {
-        latestMonth == null || avgMonthly <= 0L -> "记一笔后显示月均消耗"
-        latestMonth.paidNetFen < avgMonthly -> "${latestMonth.yearMonth.monthValue} 月低于月均 ›"
-        latestMonth.paidNetFen > avgMonthly -> "${latestMonth.yearMonth.monthValue} 月高于月均 ›"
-        else -> "${latestMonth.yearMonth.monthValue} 月与月均持平 ›"
-    }
-
-    val canApplyRealSetting = !stressOn &&
-        ((reservePct == 100 && !includeWishlist) || (reservePct == 0 && includeWishlist))
-
-    LazyColumn(
+    Column(
         modifier = modifier
             .fillMaxSize()
-            .background(p.canvas),
-        contentPadding = PaddingValues(bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .background(p.canvas)
+            .verticalScroll(rememberScrollState())
+            .padding(bottom = 120.dp)
     ) {
-        item(key = "subbar") {
-            SubBar(title = "预算水舱") {
-                Row(
-                    modifier = Modifier
-                        .height(34.dp)
-                        .clip(CircleShape)
-                        .background(p.surface)
-                        .clickable(onClick = onOpenStats)
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.BarChart,
-                        contentDescription = null,
-                        tint = p.accent,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "看趋势",
-                        color = p.accent,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
+        SubBar(title = "预算")
 
-        item(key = "tank_title") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                Text(
-                    text = "四层资金水舱",
-                    color = p.textPrimary,
-                    fontSize = 16.sp,
-                    lineHeight = 21.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "总预算 ${MoneyFormat.formatYuan(overview.totalBudgetFen)}",
-                    color = p.textMuted,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-
-        item(key = "tanks") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                val tanks = listOf(
-                    TankData("已实付", sim.paidFen, p.green, BentoLogic.lighten(p.green, 0.25f), BentoLogic.darken(p.green, 0.08f)),
-                    TankData("待付", sim.dueFen, p.orange, BentoLogic.lighten(p.orange, 0.25f), BentoLogic.darken(p.orange, 0.12f)),
-                    TankData("待购", sim.wishlistReservedFen, p.indigo, BentoLogic.lighten(p.indigo, 0.25f), BentoLogic.darken(p.indigo, 0.08f)),
-                    TankData(
-                        if (sim.isOverBudget) "超支" else "机动",
-                        if (sim.isOverBudget) -sim.remainingFen else sim.remainingFen,
-                        if (sim.isOverBudget) p.red else p.accent,
-                        BentoLogic.lighten(if (sim.isOverBudget) p.red else p.accent, 0.25f),
-                        BentoLogic.darken(if (sim.isOverBudget) p.red else p.accent, 0.08f)
-                    )
-                )
-                tanks.forEachIndexed { idx, tank ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { selectedTank = idx },
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        WaterTank(
-                            fraction = sim.fractionOfTotal(tank.amountFen),
-                            liquidTop = tank.top,
-                            liquidBottom = tank.bottom,
-                            selected = selectedTank == idx,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Text(
-                            text = BentoFormat.percent(sim.fractionOfTotal(tank.amountFen)),
-                            color = p.textPrimary,
-                            fontSize = 14.sp,
-                            lineHeight = 19.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            modifier = Modifier.padding(top = 8.dp)
-                        )
-                        Text(
-                            text = "${tank.label} ${BentoFormat.wan(tank.amountFen)}",
-                            color = p.textMuted,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-
-        item(key = "tank_info") {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
             Text(
-                text = tankInfos[selectedTank.coerceIn(0, tankInfos.lastIndex)],
-                color = p.textSecondary,
-                fontSize = 11.5.sp,
-                lineHeight = 18.sp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(p.surface)
-                    .padding(horizontal = 13.dp, vertical = 10.dp)
+                text = if (overBudget) "预计超支" else "预计还能花",
+                color = if (overBudget) p.redText else p.textSecondary,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = MoneyFormat.formatYuan(if (overBudget) -remainingFen else remainingFen),
+                color = if (overBudget) p.redText else p.textPrimary,
+                fontSize = 40.sp,
+                lineHeight = 48.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                modifier = Modifier.padding(top = 2.dp)
             )
         }
 
-        item(key = "warn_bar") {
-            val isDanger = alert?.level == AlertLevel.DANGER || sim.isOverBudget
-            val bg = when {
-                isDanger -> p.redSoft
-                alert != null -> p.orangeSoft
-                else -> p.greenSoft
-            }
-            val fg = when {
-                isDanger -> p.redText
-                alert != null -> p.orangeText
-                else -> p.greenText
-            }
-            val title = when {
-                sim.isOverBudget -> "模拟结果：预计超支 ${MoneyFormat.formatYuan(-sim.remainingFen)}"
-                alert != null -> "预警：${alert.title}"
-                else -> "预算状态正常"
-            }
-            val subtitle = when {
-                sim.isOverBudget -> "按当前模拟的预扣与涨幅，需要再压减 ${MoneyFormat.formatYuan(-sim.remainingFen)}"
-                alert != null -> alert.subtitle
-                else -> "机动剩余 ${MoneyFormat.formatYuan(sim.remainingFen)}，占总预算 ${BentoFormat.percent(sim.fractionOfTotal(sim.remainingFen))}"
-            }
+        Spacer(Modifier.height(10.dp))
+
+        BentoCard(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
+        ) {
+            BillRow(
+                label = "装修总预算",
+                amountFen = overview.totalBudgetFen,
+                caption = "账本里设定的预算总额"
+            )
+            HorizontalDivider(color = p.hairline)
+            BillRow(
+                label = "已经付了",
+                amountFen = overview.paidTotalFen,
+                caption = "流水里已记下的实付，退款已冲减"
+            )
+            HorizontalDivider(color = p.hairline)
+            BillRow(
+                label = "合同还要付",
+                amountFen = overview.committedDueFen,
+                caption = "进行中项目还没付的合同款和节点"
+            )
+            HorizontalDivider(color = p.hairline)
+            BillRow(
+                label = "待购预计花费",
+                amountFen = overview.wishlistPlannedFen,
+                caption = if (includeWishlist) "还没买的待购清单预估，已计入" else "还没买的待购清单预估，未计入",
+                dimmed = !includeWishlist
+            )
+            HorizontalDivider(color = p.border, thickness = 1.5.dp)
+            BillRow(
+                label = "预计剩余",
+                amountFen = remainingFen,
+                caption = if (includeWishlist) {
+                    "总预算 − 已经付了 − 合同还要付 − 待购预计花费"
+                } else {
+                    "总预算 − 已经付了 − 合同还要付（不含待购）"
+                },
+                emphasize = true
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        BentoCard(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            contentPadding = PaddingValues(16.dp)
+        ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(bg)
-                    .border(1.dp, fg.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (alert != null || sim.isOverBudget) p.orange else p.green),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WarningAmber,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                Text(
+                    text = "含待购",
+                    color = p.textPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = includeWishlist,
+                    onCheckedChange = { onToggleIncludeWishlist() }
+                )
+            }
+            Text(
+                text = "打开：把「待购预计花费」也算进已经占用的钱。关闭：只算「已经付了」和「合同还要付」。",
+                color = p.textSecondary,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Text(
+                text = if (overview.wishlistPlannedFen > 0L) {
+                    "两种算法相差 ${MoneyFormat.formatYuan(overview.wishlistPlannedFen)}：" +
+                        "含待购时预计剩余 ${MoneyFormat.formatYuan(overview.remainingWithWishlistFen)}，" +
+                        "不含时 ${MoneyFormat.formatYuan(overview.remainingWithoutWishlistFen)}。"
+                } else {
+                    "现在没有待购项，两种算法结果相同。"
+                },
+                color = p.textMuted,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        BentoCard(
+            modifier = Modifier.padding(horizontal = 14.dp),
+            onClick = { simExpanded = !simExpanded },
+            contentPadding = PaddingValues(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = title,
-                        color = fg,
-                        fontSize = 12.sp,
-                        lineHeight = 16.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        text = "试算（涨价压测）",
+                        color = p.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = subtitle,
-                        color = fg.copy(alpha = 0.85f),
-                        fontSize = 10.5.sp,
-                        lineHeight = 15.sp
+                        text = "仅试算，不写入账本",
+                        color = p.textMuted,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                 }
-            }
-        }
-
-        item(key = "alloc_panel") {
-            BentoCard(
-                modifier = Modifier.padding(horizontal = 14.dp),
-                contentPadding = PaddingValues(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Column {
-                        Text(
-                            text = "待购预扣比例",
-                            color = p.indigo,
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (stressOn) "涨价模拟 +$stressPct%" else "$reservePct%",
-                            color = p.textPrimary,
-                            fontSize = 26.sp,
-                            lineHeight = 32.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "机动剩余",
-                            color = p.textMuted,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = BentoFormat.signedYuan(sim.remainingFen),
-                            color = if (sim.isOverBudget) p.redText else p.accent,
-                            fontSize = 24.sp,
-                            lineHeight = 30.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                Slider(
-                    value = reservePct.toFloat(),
-                    onValueChange = { reservePct = it.roundToInt().coerceIn(0, 100) },
-                    valueRange = 0f..100f,
-                    steps = 19,
-                    colors = SliderDefaults.colors(
-                        thumbColor = p.surface,
-                        activeTrackColor = p.indigo,
-                        inactiveTrackColor = p.indigoSoft,
-                        activeTickColor = Color.Transparent,
-                        inactiveTickColor = Color.Transparent
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = if (simExpanded) "收起" else "展开",
+                    tint = p.textMuted,
+                    modifier = Modifier.rotate(if (simExpanded) 180f else 0f)
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(text = "0% 全部留在手里", color = p.textMuted, fontSize = 10.sp)
-                    Text(text = "100% 稳妥占住预算", color = p.textMuted, fontSize = 10.sp)
-                }
+            }
 
-                Spacer(Modifier.height(8.dp))
+            if (simExpanded) {
+                Spacer(Modifier.height(12.dp))
+                Text(text = "待购按多少比例占预算", color = p.textSecondary, fontSize = 12.sp)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf(100 to "全预扣", 50 to "半预扣", 0 to "不预扣").forEach { (pct, label) ->
-                        val on = !stressOn && reservePct == pct
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (on) p.indigo else p.chipBg)
-                                .clickable {
-                                    stressOn = false
-                                    reservePct = pct
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (on) Color.White else p.textSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (stressOn) p.red else p.redSoft)
-                            .clickable { stressOn = !stressOn },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "涨价压测",
-                            color = if (stressOn) Color.White else p.redText,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
+                    listOf(100 to "全额", 50 to "一半", 0 to "不计").forEach { (pct, label) ->
+                        SimChip(text = label, selected = reservePct == pct, onClick = { reservePct = pct })
                     }
                 }
-
-                if (stressOn) {
-                    Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
+                Text(text = "假设待购涨价", color = p.textSecondary, fontSize = 12.sp)
+                Row(
+                    modifier = Modifier.padding(top = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(0 to "不涨", 10 to "+10%", 20 to "+20%", 30 to "+30%").forEach { (pct, label) ->
+                        SimChip(text = label, selected = stressPct == pct, onClick = { stressPct = pct })
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(p.chipBg)
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = "试算结果（不写入账本）",
+                        color = p.textSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "假设待购上涨",
+                            text = "待购占用" + if (stressPct > 0) "（含涨价 $stressPct%）" else "",
                             color = p.textSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontSize = 13.sp
                         )
-                        listOf(10, 20, 30).forEach { pct ->
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(30.dp)
-                                    .clip(CircleShape)
-                                    .background(if (stressPct == pct) p.redSoft else p.chipBg)
-                                    .clickable { stressPct = pct },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "+$pct%",
-                                    color = if (stressPct == pct) p.redText else p.textSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = "待购预估 ${MoneyFormat.formatYuan(overview.wishlistPlannedFen)} → 模拟 ${MoneyFormat.formatYuan(sim.wishlistReservedFen)}",
-                        color = p.textMuted,
-                        fontSize = 10.5.sp,
-                        lineHeight = 15.sp,
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "模拟测算不会写入账本",
-                        color = p.textMuted,
-                        fontSize = 10.5.sp,
-                        lineHeight = 15.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (canApplyRealSetting) {
-                        BentoPillButton(
-                            text = if (reservePct == 100) "设为实际：全额预扣" else "设为实际：不预扣",
-                            onClick = onToggleIncludeWishlist,
-                            style = PillStyle.Soft,
-                            height = 28.dp,
-                            fontSize = 11.sp
+                        Text(
+                            text = MoneyFormat.formatYuan(sim.wishlistReservedFen),
+                            color = p.textPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                }
-            }
-        }
-
-        item(key = "mini_two") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(19.dp))
-                        .background(Brush.horizontalGradient(listOf(p.heroStart, p.heroEnd)))
-                        .clickable(onClick = onOpenProjects)
-                        .padding(horizontal = 13.dp, vertical = 11.dp)
-                ) {
-                    Text(
-                        text = "接下来两笔待付",
-                        color = p.heroMuted,
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = MoneyFormat.formatYuan(nextTwoSum),
-                        color = p.heroText,
-                        fontSize = 18.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (nextTwo.isEmpty()) {
-                            "暂无待付节点"
-                        } else {
-                            nextTwo.joinToString(" + ") {
-                                "${BentoLogic.shortLabel(it.plan.title)} ${BentoFormat.wan(it.plan.amountFen)}"
-                            }
-                        },
-                        color = p.orange,
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(19.dp))
-                        .background(p.surface)
-                        .clickable(onClick = onOpenStats)
-                        .padding(horizontal = 13.dp, vertical = 11.dp)
-                ) {
-                    Text(
-                        text = "月均实付消耗",
-                        color = p.textMuted,
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = MoneyFormat.formatYuan(avgMonthly),
-                        color = p.textPrimary,
-                        fontSize = 18.sp,
-                        lineHeight = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = monthNote,
-                        color = if (latestMonth != null && avgMonthly > 0L && latestMonth.paidNetFen <= avgMonthly) p.greenText else p.orangeText,
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
-        item(key = "category_breakdown") {
-            BentoCard(
-                modifier = Modifier.padding(horizontal = 14.dp),
-                contentPadding = PaddingValues(16.dp)
-            ) {
-                Text(
-                    text = "分项构成",
-                    color = p.textPrimary,
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "各大类已实付 / 待付 / 待购，按真实账目汇总",
-                    color = p.textMuted,
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
-                )
-                val rows = uiState.stats.byCategory
-                if (rows.isEmpty()) {
-                    Text(
-                        text = "还没有任何分类数据。",
-                        color = p.textMuted,
-                        fontSize = 12.sp
-                    )
-                } else {
-                    val maxTotal = rows.maxOf { (it.paidFen + it.dueFen + it.wishlistFen).coerceAtLeast(1L) }
-                    rows.forEach { stat ->
-                        val accent = categoryAccentColor(stat.iconKey, stat.colorHex)
-                        val total = stat.paidFen + stat.dueFen + stat.wishlistFen
-                        Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(9.dp)
-                                            .clip(CircleShape)
-                                            .background(accent)
-                                    )
-                                    Text(
-                                        text = stat.categoryName,
-                                        color = p.textPrimary,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Text(
-                                    text = MoneyFormat.formatYuan(stat.paidFen),
-                                    color = p.textPrimary,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Spacer(Modifier.height(5.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(7.dp)
-                                    .clip(CircleShape)
-                                    .background(p.trackMuted),
-                                horizontalArrangement = Arrangement.spacedBy(1.5.dp)
-                            ) {
-                                val base = maxTotal.toFloat()
-                                if (stat.paidFen > 0L) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(stat.paidFen.toFloat() / base)
-                                            .fillMaxHeight()
-                                            .background(p.green)
-                                    )
-                                }
-                                if (stat.dueFen > 0L) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(stat.dueFen.toFloat() / base)
-                                            .fillMaxHeight()
-                                            .background(p.orange)
-                                    )
-                                }
-                                if (stat.wishlistFen > 0L) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(stat.wishlistFen.toFloat() / base)
-                                            .fillMaxHeight()
-                                            .background(p.indigo)
-                                    )
-                                }
-                                val rest = (maxTotal - total).coerceAtLeast(0L)
-                                if (rest > 0L) {
-                                    Spacer(modifier = Modifier.weight(rest.toFloat() / base))
-                                }
-                            }
-                            val detail = buildString {
-                                append("已实付 ${BentoFormat.percent(stat.shareOfPaid)}")
-                                if (stat.dueFen > 0L) append(" · 待付 ${MoneyFormat.formatYuan(stat.dueFen)}")
-                                if (stat.wishlistFen > 0L) append(" · 待购 ${MoneyFormat.formatYuan(stat.wishlistFen)}")
-                            }
-                            Text(
-                                text = detail,
-                                color = p.textMuted,
-                                fontSize = 10.5.sp,
-                                lineHeight = 15.sp,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                        }
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (sim.isOverBudget) "试算后超支" else "试算后还能花",
+                            color = p.textSecondary,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            text = MoneyFormat.formatYuan(if (sim.isOverBudget) -sim.remainingFen else sim.remainingFen),
+                            color = if (sim.isOverBudget) p.redText else p.textPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -694,10 +291,75 @@ fun BudgetScreen(
     }
 }
 
-private data class TankData(
-    val label: String,
-    val amountFen: Long,
-    val color: Color,
-    val top: Color,
-    val bottom: Color
-)
+@Composable
+private fun BillRow(
+    label: String,
+    amountFen: Long,
+    caption: String,
+    emphasize: Boolean = false,
+    dimmed: Boolean = false
+) {
+    val p = ZhuZhangTheme.palette
+    val negative = amountFen < 0L
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = label,
+                color = if (dimmed) p.textMuted else p.textPrimary,
+                fontSize = if (emphasize) 16.sp else 15.sp,
+                lineHeight = if (emphasize) 22.sp else 20.sp,
+                fontWeight = if (emphasize) FontWeight.Bold else FontWeight.SemiBold
+            )
+            Text(
+                text = caption,
+                color = p.textMuted,
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+        Text(
+            text = MoneyFormat.formatYuan(amountFen),
+            color = when {
+                negative -> p.redText
+                dimmed -> p.textMuted
+                emphasize -> p.accent
+                else -> p.textPrimary
+            },
+            fontSize = if (emphasize) 19.sp else 16.sp,
+            fontWeight = if (emphasize) FontWeight.ExtraBold else FontWeight.Bold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SimChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val p = ZhuZhangTheme.palette
+    Box(
+        modifier = Modifier
+            .height(32.dp)
+            .clip(CircleShape)
+            .background(if (selected) p.accent else p.chipBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = if (selected) p.accentOn else p.textSecondary,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}

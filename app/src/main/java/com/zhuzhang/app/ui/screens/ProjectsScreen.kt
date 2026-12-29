@@ -86,16 +86,13 @@ fun ProjectsScreen(
     onOpenVendor: (String) -> Unit,
     onCreateVendor: () -> Unit,
     onAddWishlist: () -> Unit,
-    onEditWishlist: (WishlistItemEntity) -> Unit,
-    onConvertWishlist: (WishlistItemEntity) -> Unit,
+    onOpenWishlist: () -> Unit,
+    onOpenWishlistItem: (Long) -> Unit,
     onConfirmPlan: (PaymentPlanEntity) -> Unit,
     onAddPaymentForProject: (Long) -> Unit,
-    modifier: Modifier = Modifier,
-    scrollToWishlist: Boolean = false,
-    onConsumeScroll: () -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     val p = ZhuZhangTheme.palette
-    val listState = rememberLazyListState()
     var showCreateMenu by remember { mutableStateOf(false) }
     var selectedNodes by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
     val stage = constructionStage.coerceIn(0, STAGE_NAMES.lastIndex)
@@ -106,35 +103,7 @@ fun ProjectsScreen(
     }
     val nextDue = uiState.upcomingPlans.firstOrNull()
 
-    val itemKeys = remember(active, convertedItems.size) {
-        buildList {
-            add("subbar")
-            add("stage_card")
-            add("ms_title")
-            if (active.isEmpty()) add("ms_empty") else active.forEach { add("ms_${it.project.id}") }
-            add("wish_title")
-            if (uiState.plannedWishlistItems.isEmpty()) add("wish_empty") else add("wish_row")
-            if (convertedItems.isNotEmpty()) {
-                add("conv_title")
-                convertedItems.forEach { add("conv_${it.id}") }
-            }
-            add("vendor_title")
-            if (uiState.vendorSummaries.isEmpty()) add("vendor_empty") else add("vendor_row")
-            add("settled_title")
-            if (uiState.settledProjects.isEmpty()) add("settled_empty") else add("settled_row")
-        }
-    }
-
-    LaunchedEffect(scrollToWishlist, itemKeys) {
-        if (scrollToWishlist) {
-            val idx = itemKeys.indexOf("wish_title")
-            if (idx >= 0) listState.animateScrollToItem(idx)
-            onConsumeScroll()
-        }
-    }
-
     LazyColumn(
-        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(p.canvas),
@@ -334,106 +303,43 @@ fun ProjectsScreen(
             }
         }
 
-        item(key = "wish_title") {
-            BentoSectionTitle(
-                title = "待购清单 · ${MoneyFormat.formatYuan(uiState.overview.wishlistPlannedFen)}",
-                actionText = "${uiState.plannedWishlistItems.size} 件待买 · 添加",
-                onActionClick = onAddWishlist,
-                modifier = Modifier.padding(horizontal = 14.dp)
-            )
-        }
-
-        if (uiState.plannedWishlistItems.isEmpty()) {
-            item(key = "wish_empty") {
-                BentoCard(
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                    onClick = onAddWishlist,
-                    contentPadding = PaddingValues(16.dp)
-                ) {
-                    Text(
-                        text = "还没有预估待购项",
-                        color = p.textPrimary,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "还没下单的全屋定制、冰箱、沙发、灯具，先记预估价占住预算；决定下单时点「转购」一键变成项目或单笔支付。",
-                        color = p.textMuted,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-            }
-        } else {
-            item(key = "wish_row") {
-                LazyRow(
+        item(key = "wish_entry") {
+            val plannedCount = uiState.plannedWishlistItems.size
+            BentoCard(
+                modifier = Modifier.padding(horizontal = 14.dp),
+                onClick = onOpenWishlist,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(uiState.plannedWishlistItems, key = { it.id }) { item ->
-                        val cat = uiState.categoryById(item.categoryId)
-                        val accent = categoryAccentColor(cat?.iconKey ?: "category", cat?.colorHex)
-                        Column(
-                            modifier = Modifier
-                                .width(124.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(p.surface)
-                                .border(1.dp, p.border, RoundedCornerShape(16.dp))
-                                .clickable { onEditWishlist(item) }
-                                .padding(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(accent)
-                                )
-                                Text(
-                                    text = cat?.name ?: "未分类",
-                                    color = p.textMuted,
-                                    fontSize = 9.5.sp,
-                                    lineHeight = 13.sp,
-                                    maxLines = 1
-                                )
-                            }
-                            Text(
-                                text = item.name,
-                                color = p.textPrimary,
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 4.dp)
-                            )
-                            Text(
-                                text = MoneyFormat.formatYuan(item.estimatedAmountFen),
-                                color = p.textPrimary,
-                                fontSize = 16.sp,
-                                lineHeight = 21.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            BentoPillButton(
-                                text = "转购",
-                                onClick = { onConvertWishlist(item) },
-                                style = PillStyle.Soft,
-                                height = 28.dp,
-                                fontSize = 11.sp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 6.dp)
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "待购清单",
+                            color = p.textPrimary,
+                            fontSize = 14.5.sp,
+                            lineHeight = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = if (plannedCount == 0) {
+                                "还没有待购项"
+                            } else {
+                                "还要买 $plannedCount 件 · 预计合计 ${MoneyFormat.formatYuan(uiState.overview.wishlistPlannedFen)}"
+                            },
+                            color = p.textMuted,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
                     }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = p.textMuted,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -452,7 +358,7 @@ fun ProjectsScreen(
                         .padding(horizontal = 14.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(p.greenSoft)
-                        .clickable { onEditWishlist(item) }
+                        .clickable { onOpenWishlistItem(item.id) }
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
