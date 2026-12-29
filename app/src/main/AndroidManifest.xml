@@ -8,6 +8,14 @@
         android:name="android.hardware.camera"
         android:required="false" />
 
+    <queries>
+        <!-- 让 resolveActivity 能看到系统安装器（Android 11+ 包可见性） -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ZhuZhangApp"
         android:allowBackup="true"
@@ -36,6 +44,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- PackageInstaller 会话结果的接收器：只接收本应用自己提交的 PendingIntent -->
+        <receiver
+            android:name=".data.update.UpdateInstallReceiver"
+            android:exported="false" />
     </application>
 
 </manifest>

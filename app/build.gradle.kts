@@ -14,8 +14,8 @@ android {
         applicationId = "com.zhuzhang.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.3.1"
+        versionCode = 10
+        versionName = "1.3.2"
 
         buildConfigField("String", "GITHUB_OWNER", "\"nimeng1222\"")
         buildConfigField("String", "GITHUB_REPO", "\"zhuzhang\"")

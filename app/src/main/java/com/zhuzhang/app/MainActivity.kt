@@ -632,7 +632,8 @@ private fun ZhuZhangRootApp(viewModel: MainViewModel) {
                 onDismiss = { viewModel.dismissUpdateDialog() },
                 onStartDownload = { viewModel.startDownloadUpdate(context) },
                 onCancelDownload = { viewModel.cancelDownloadUpdate() },
-                onFeedback = { msg -> viewModel.postMessage(msg) }
+                onInstallAttempted = { viewModel.markInstallAttempted() },
+                onInvalidApk = { reason -> viewModel.reportInvalidApk(reason) }
             )
         }
 

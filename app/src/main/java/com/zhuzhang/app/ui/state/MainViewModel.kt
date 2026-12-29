@@ -21,6 +21,7 @@ import com.zhuzhang.app.data.local.VendorEntity
 import com.zhuzhang.app.data.local.WishlistItemEntity
 import com.zhuzhang.app.data.local.WishlistStatus
 import com.zhuzhang.app.data.repository.ZhuZhangRepository
+import com.zhuzhang.app.data.update.ApkCheckResult
 import com.zhuzhang.app.data.update.AppUpdater
 import com.zhuzhang.app.data.update.ReleaseInfo
 import com.zhuzhang.app.data.update.UpdateCheckResult
@@ -33,6 +34,7 @@ import com.zhuzhang.app.domain.StatsSnapshot
 import com.zhuzhang.app.domain.UpcomingPlanItem
 import com.zhuzhang.app.domain.VendorSummary
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +47,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 data class UpdateUiState(
@@ -60,6 +63,7 @@ data class UpdateUiState(
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
     val downloadedApkFile: File? = null,
+    val installAttempted: Boolean = false,
     val errorMessage: String? = null
 ) {
     val downloadFraction: Float?
@@ -331,12 +335,21 @@ class MainViewModel(
             val result = AppUpdater.checkLatestRelease(cur.repoOwner, cur.repoName, cur.currentVersion)
             when (result) {
                 is UpdateCheckResult.UpdateAvailable -> {
+                    // 线上安装包换了（重新发布或新版本）时，之前下载的文件作废
+                    val previous = _updateState.value.availableRelease
+                    val sameAsset = previous?.apkDownloadUrl == result.release.apkDownloadUrl
+                    if (!sameAsset) {
+                        AppUpdater.deleteQuietly(_updateState.value.downloadedApkFile)
+                    }
                     _updateState.update {
                         it.copy(
                             isChecking = false,
                             availableRelease = result.release,
                             lastCheckMessage = "发现新版本 ${result.release.tagName}",
-                            showUpdateDialog = if (silent) it.showUpdateDialog else true
+                            showUpdateDialog = if (silent) it.showUpdateDialog else true,
+                            downloadedApkFile = if (sameAsset) it.downloadedApkFile else null,
+                            installAttempted = if (sameAsset) it.installAttempted else false,
+                            errorMessage = null
                         )
                     }
                     if (!silent) {
@@ -383,8 +396,21 @@ class MainViewModel(
     }
 
     fun openUpdateDialog() {
+        val file = _updateState.value.downloadedApkFile
         if (_updateState.value.availableRelease != null) {
-            _updateState.update { it.copy(showUpdateDialog = true, errorMessage = null) }
+            if (file != null && !file.isFile) {
+                // 之前下载的安装包已不在（被系统或清理工具删了），回到「立即下载更新」并说明
+                _updateState.update {
+                    it.copy(
+                        showUpdateDialog = true,
+                        downloadedApkFile = null,
+                        installAttempted = false,
+                        errorMessage = "之前下载的安装包已不存在（可能被系统清理），请重新下载。"
+                    )
+                }
+            } else {
+                _updateState.update { it.copy(showUpdateDialog = true, errorMessage = null) }
+            }
         }
     }
 
@@ -404,28 +430,70 @@ class MainViewModel(
                     downloadedBytes = 0L,
                     totalBytes = release.apkSizeBytes,
                     downloadedApkFile = null,
+                    installAttempted = false,
                     errorMessage = null
                 )
             }
             try {
-                val file = AppUpdater.downloadApk(context.applicationContext, release) { downloaded, total ->
+                val appContext = context.applicationContext
+                val file = AppUpdater.downloadApk(appContext, release) { downloaded, total ->
                     _updateState.update {
                         it.copy(downloadedBytes = downloaded, totalBytes = total)
                     }
                 }
-                _updateState.update {
-                    it.copy(isDownloading = false, downloadedApkFile = file)
+                // 下载完先校验：结构、包名、签名都对得上才允许进入安装
+                val check = withContext(Dispatchers.IO) { AppUpdater.verifyApkForInstall(appContext, file) }
+                if (check.isOk) {
+                    _updateState.update {
+                        it.copy(isDownloading = false, downloadedApkFile = file)
+                    }
+                } else {
+                    AppUpdater.deleteQuietly(file)
+                    _updateState.update {
+                        it.copy(
+                            isDownloading = false,
+                            downloadedApkFile = null,
+                            errorMessage = "下载到的安装包没有通过校验：${check.message}。已删除，请重新下载或改用浏览器下载。"
+                        )
+                    }
                 }
-                emitMessage("新版本安装包下载完成")
             } catch (_: CancellationException) {
                 _updateState.update {
                     it.copy(isDownloading = false, errorMessage = "已取消下载")
                 }
             } catch (e: Exception) {
                 _updateState.update {
-                    it.copy(isDownloading = false, errorMessage = e.message ?: "下载失败，可改用浏览器打开")
+                    it.copy(isDownloading = false, downloadedApkFile = null, errorMessage = describeDownloadFailure(e))
                 }
             }
+        }
+    }
+
+    /** 下载异常翻成可读的中文；系统自带的英文原文放在括号里，方便排查。 */
+    private fun describeDownloadFailure(e: Exception): String {
+        val detail = e.message?.takeIf { it.isNotBlank() }
+        val base = when {
+            e is java.net.SocketTimeoutException -> "下载超时，请检查网络后重新下载"
+            e is java.io.IOException -> "下载中断：网络连接断开或被系统挂起，请回到应用后重新下载"
+            else -> detail ?: "下载失败，可改用浏览器打开"
+        }
+        return if (detail != null && e is java.io.IOException) "$base（$detail）" else base
+    }
+
+    /** 对话框开始拉起安装器时调用：每个下载好的安装包只自动拉起一次。 */
+    fun markInstallAttempted() {
+        _updateState.update { it.copy(installAttempted = true) }
+    }
+
+    /** 拉起安装器前校验不通过：删除文件，回到「立即下载更新」并在对话框里说明原因。 */
+    fun reportInvalidApk(reason: String) {
+        AppUpdater.deleteQuietly(_updateState.value.downloadedApkFile)
+        _updateState.update {
+            it.copy(
+                downloadedApkFile = null,
+                installAttempted = false,
+                errorMessage = "安装包无效：$reason。已删除，请重新下载。"
+            )
         }
     }
 
